@@ -5,6 +5,7 @@ const fichiers = [
   './exemples/session-exemple.txt', './exemples/spin-rush-exemple.txt',
   './web/app.js',
   './web/ecran.js',
+  './web/poker-master.js',
   './web/entrainement.js',
   './web/installation.js',
   './web/memoire.js',

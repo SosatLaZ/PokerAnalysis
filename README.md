@@ -23,7 +23,16 @@ Chrome ni serveur Node. Les profils et historiques Windows sont séparés de
 ceux du navigateur. La désinstallation depuis les paramètres Windows conserve
 les données locales, Ollama et les modèles.
 
-**Vision expérimentale.** Sur une GTX 1650 de 4 Go, une capture de test a pris
+**Poker Master solo à quatre sièges.** Dans Écran, laisse le mode rapide sélectionné.
+Partage la fenêtre ou l’écran entier. Garde visibles le tapis, les trois sièges
+adverses, les cartes blanches (au moins 56 pixels de large) et les boutons.
+Deux images concordantes sont nécessaires. La forme du symbole distingue les quatre familles, même si les teintes changent. La lecture reste locale et n’utilise
+pas Ollama. Elle ne lit pas les pseudos. Elle suppose une seule table, des jetons
+entiers et la disposition de bureau. Un changement de thème, de zoom ou de
+disposition peut empêcher la lecture ou provoquer une erreur. Vérifie le résumé.
+Les scénarios à 12 % et 45 % servent à comparer les hypothèses de range.
+
+**Autres interfaces, vision expérimentale.** Sur une GTX 1650 de 4 Go, une capture de test a pris
 41 s au démarrage et le modèle a mal identifié les cartes et le tour. Les lectures
 de plus de 15 s ne déclenchent aucun conseil. Vérifie les données ou utilise la
 saisie manuelle. Le calcul d’équité et l’entraînement fonctionnent sans modèle.

@@ -1,4 +1,5 @@
 import { memoireLocale } from './memoire.js';
+import { lirePokerMaster } from './poker-master.js';
 import { $, el, chiffres, cartesEnLigne } from './ui.js';
 import { pct, signe } from '../src/moteur/format.js';
 import { consigne, formatEcran, lireEcran, conseillerEcran } from '../src/analyse/ecran.js';
@@ -65,12 +66,22 @@ export function brancherEcran(copier) {
   video.muted = true;
   video.playsInline = true;
   const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const mode = $('ecran-mode');
+  const aide = $('ecran-guide').textContent;
+  mode.onchange = () => {
+    $('configuration-vision').open = mode.value === 'ia';
+    $('ecran-guide').textContent = mode.value === 'ia'
+      ? 'Ollama reçoit toute la surface partagée sans son. La lecture peut dépasser 15 secondes et être écartée.'
+      : aide;
+  };
   const debut = $('ecran-debut'), fin = $('ecran-fin'), statut = $('ecran-statut');
   const sortie = $('ecran-resultat'), range = $('ecran-range');
-  let session, minuterie, expiration;
+  let session, minuterie, expiration, candidat, affiche, derniereImage;
 
   function effacer() {
     clearTimeout(expiration);
+    affiche = null;
     sortie.replaceChildren();
   }
 
@@ -82,6 +93,9 @@ export function brancherEcran(copier) {
     video.srcObject?.getTracks().forEach(t => t.stop());
     video.srcObject = null;
     canvas.width = 0;
+    candidat = null;
+    derniereImage = undefined;
+    mode.disabled = false;
     effacer();
     statut.textContent = message;
     debut.disabled = false;
@@ -100,15 +114,56 @@ export function brancherEcran(copier) {
     sortie.replaceChildren(
       el('div', { class: 'verdict' },
         el('p', { class: 'etiquette' }, s.rue + (date ? ' · Capture de ' + date.toLocaleTimeString() : ' · Exemple simulé')),
-        el('p', { class: 'mot' }, d.titre),
+        el('p', { class: 'mot' }, d.action === 'CHECKER' ? 'Parole' : d.titre),
         el('p', { class: 'resume' }, cartesEnLigne(s.main), s.tableau.length ? ' sur ' : '', cartesEnLigne(s.tableau))),
       chiffres([
         ['Pot', s.pot + ' ' + s.unite], ['À suivre', s.aSuivre + ' ' + s.unite],
         ['Adversaires', s.adversaires], ['Équité', pct(d.equite)],
-        ['Seuil', pct(d.equiteRequise)], ['EV du call', s.aSuivre ? signe(d.ev) : '—'],
+        ...(s.aSuivre ? [['Seuil', pct(d.equiteRequise)], ['EV du call', signe(d.ev)]]
+          : [['Victoire seule', pct(d.victoire)], ['Égalité', pct(d.egalite)]]),
       ]),
       el('p', { class: 'aide' }, ranges.length ? ranges.map(([nom, r]) => nom + ' · ' + r).join(' / ') : 'Range commune · ' + range.value),
-      el('ul', { class: 'raisons' }, d.raisons.map(t => el('li', {}, t))), bouton);
+      el('ul', { class: 'raisons' }, d.raisons.map(t => el('li', {}, t))),
+      el('div', { class: 'groupe' },
+        el('p', { class: 'etiquette' }, 'Si les adversaires jouent autrement'),
+        ...d.variantes.map(v => el('p', { class: 'aide' },
+          (v.range === '12%' ? 'Serrés' : 'Larges') + ' (' + v.range + ') · ' + pct(v.equite) + ' · ' +
+          (v.action === 'CHECKER' ? 'Parole' : v.titre)))),
+      el('p', { class: 'aide' }, d.erreur ? d.tirages.toLocaleString('fr-FR') + ' simulations · Marge statistique ≈ ±' + pct(d.erreur) + ' hors erreurs de lecture et de range.' : 'Équité exacte pour les ranges choisies.'), bouton);
+  }
+
+  function rapide(date) {
+    const images = video.getVideoPlaybackQuality().totalVideoFrames;
+    // Deux passages sur la même image décodée ne sont pas une confirmation.
+    // Ne pas prolonger non plus la validité du conseil si la vidéo se fige.
+    if (images === derniereImage) return;
+    derniereImage = images;
+    if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+    }
+    ctx.drawImage(video, 0, 0);
+    const brut = lirePokerMaster(ctx.getImageData(0, 0, canvas.width, canvas.height));
+    if (!brut) throw Error('Table introuvable · Affiche ta main et le tapis entier de Poker Master');
+    const s = lireEcran(brut);
+    const cle = JSON.stringify(s);
+    if (cle !== candidat) {
+      effacer();
+      candidat = cle;
+      statut.textContent = 'Table détectée · Confirmation des cartes…';
+      return;
+    }
+    if (affiche !== cle) {
+      afficher(s, date);
+      affiche = cle;
+      statut.textContent = 'Poker Master · Deux lectures concordantes · ' + (Date.now()-date.getTime()) + ' ms pour la dernière lecture et le calcul';
+    }
+    clearTimeout(expiration);
+    expiration = setTimeout(() => {
+      effacer();
+      candidat = null;
+      statut.textContent = 'Lecture interrompue · En attente d’une image récente';
+    }, 2200);
   }
 
   async function lire(signal) {
@@ -117,6 +172,10 @@ export function brancherEcran(copier) {
     try {
       if (video.readyState < 2 || video.srcObject.getVideoTracks()[0].muted)
         throw new Error('En attente d’une image…');
+      if (mode.value === 'rapide') {
+        rapide(date);
+        return;
+      }
       const facteur = Math.min(1, 1280 / video.videoWidth, 800 / video.videoHeight);
       canvas.width = Math.round(video.videoWidth * facteur);
       canvas.height = Math.round(video.videoHeight * facteur);
@@ -136,9 +195,11 @@ export function brancherEcran(copier) {
     } catch (e) {
       if (signal.aborted) return;
       effacer();
+      candidat = null;
       statut.textContent = 'Partage actif · ' + e.message;
+    } finally {
+      if (!signal.aborted) minuterie = setTimeout(() => lire(signal), mode.value === 'rapide' ? 180 : 1500);
     }
-    minuterie = setTimeout(() => lire(signal), 1500);
   }
 
   const demo = $('ecran-demo');
@@ -158,17 +219,20 @@ export function brancherEcran(copier) {
     effacer();
     if (!navigator.mediaDevices?.getDisplayMedia) return arreter('Partage indisponible. Utilise Chrome ou Edge sur localhost.');
     debut.disabled = true;
+    mode.disabled = true;
     demo.hidden = true;
     fin.hidden = false;
     session = new AbortController();
     const { signal } = session;
     try {
-      const flux = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      const flux = await navigator.mediaDevices.getDisplayMedia({
+        video: {frameRate: {ideal: 10}, width: {ideal: 3840}, height: {ideal: 2160}}, audio: false,
+      });
       if (signal.aborted) return flux.getTracks().forEach(t => t.stop());
       video.srcObject = flux;
       flux.getVideoTracks()[0].onended = () => { if (!signal.aborted) arreter(); };
-      statut.textContent = 'Partage actif · Vérification du modèle…';
-      if (!await verifierModele(AbortSignal.any([signal, AbortSignal.timeout(10000)]))) {
+      statut.textContent = 'Partage actif · Initialisation…';
+      if (mode.value === 'ia' && !await verifierModele(AbortSignal.any([signal, AbortSignal.timeout(10000)]))) {
         installer.closest('details').open = true;
         throw new Error('Modèle absent. Utilise le bouton d’installation dans « Modèle de vision local ».');
       }

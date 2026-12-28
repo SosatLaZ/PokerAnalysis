@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><title>Test des cartes</title>
+<pre id="resultat">Test en cours…</pre>
+<script type="module">
+import { carteSurImage } from '../web/poker-master.js';
+const canvas = document.createElement('canvas');
+canvas.width = 78;
+canvas.height = 110;
+const ctx = canvas.getContext('2d', { willReadFrequently: true });
+ctx.textAlign = 'center';
+const erreurs = [];
+let essais = 0;
+for (const palette of [
+  ['#c92121', '#c92121', '#101520', '#101520'],
+  ['#2477ff', '#dc3311', '#15ac55', '#232330'],
+  ['#393939', '#393939', '#393939', '#393939'],
+]) {
+  for (const police of ['Arial', 'Segoe UI', 'Verdana', 'system-ui']) {
+    for (const [i, rang] of ['2','3','4','5','6','7','8','9','10','V','D','R','A'].entries()) {
+      for (const [j, signe] of ['♦','♥','♣','♠'].entries()) {
+        ctx.fillStyle = 'white';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = palette[j];
+        ctx.font = '800 32px ' + police;
+        ctx.fillText(rang, 39, 50);
+        ctx.font = '24px "Segoe UI Symbol"';
+        ctx.fillText(signe, 39, 82);
+        const attendu = '23456789TJQKA'[i] + 'dhcs'[j];
+        essais++;
+        try {
+          const lu = carteSurImage(ctx.getImageData(0,0,78,110), { x:39, y:55, w:78, h:110 });
+          if (lu !== attendu) throw Error(lu);
+        } catch (e) { erreurs.push([police, palette[j], attendu, e.message].join(' · ')); }
+      }
+    }
+  }
+}
+document.querySelector('#resultat').textContent = (essais-erreurs.length) + '/' + essais + '\n' + erreurs.join('\n');
+</script></html>

@@ -1,5 +1,8 @@
 import { gestes } from './memoire.js';
-import { lireCarte, verifierSansDoublon } from '../moteur/cartes.js';
+import { lireMain } from '../strategie/lecture.js';
+import { PAIRE } from '../moteur/evaluateur.js';
+import { pct } from '../moteur/format.js';
+import { lireCarte, rangDe, verifierSansDoublon } from '../moteur/cartes.js';
 import { lireRange } from '../moteur/ranges.js';
 import { calculerEquite } from '../moteur/equite.js';
 import { deciderSuivre } from '../strategie/decision.js';
@@ -58,21 +61,50 @@ export function lireEcran(x) {
     ? !actions.includes('call') || !actions.includes('fold') || actions.includes('check')
     : !actions.includes('check') || actions.includes('call')))
     throw new Error('Boutons de jeu et mise incompatibles.');
-  return { main, tableau, rue: rues[tableau.length], pot, aSuivre, adversaires, unite, actions };
+  const miseProposee = actions.includes('bet') && Number.isSafeInteger(x.miseProposee) && x.miseProposee > 0
+    ? x.miseProposee : null;
+  return { main, tableau, rue: rues[tableau.length], pot, aSuivre, adversaires, unite, actions, miseProposee };
 }
 
-export function conseillerEcran(s, range, ranges = []) {
-  const combos = (ranges.length === s.adversaires ? ranges : Array(s.adversaires).fill(range)).map(lireRange);
+function scenario(s, ranges, iterations, tempsMaxMs) {
+  const combos = ranges.map(lireRange);
   const r = calculerEquite({
     joueurs: [[s.main], ...combos], tableau: s.tableau,
-    iterations: 30000, limiteExacte: 80000, tempsMaxMs: 350,
+    iterations, limiteExacte: Math.min(80000, iterations*2), tempsMaxMs, graine: 781,
   });
   const d = deciderSuivre({
     equite: r.joueurs[0].equite, pot: s.pot, aSuivre: s.aSuivre,
     nbAdversaires: s.adversaires, cartesARetourner: 5 - s.tableau.length,
   });
   if (d.action === 'MISER' && !s.actions.includes('bet')) {
-    return { ...d, action: 'CHECKER', titre: 'Checker', raisons: ['Option gratuite. Aucune mise simple détectée.'] };
+    Object.assign(d, { action: 'CHECKER', titre: 'Checker', raisons: ['Option gratuite. Aucune mise simple détectée.'] });
   }
-  return d;
+  return { d, r };
+}
+
+export function conseillerEcran(s, range, ranges = []) {
+  const choix = ranges.length === s.adversaires ? ranges : Array(s.adversaires).fill(range);
+  const { d, r } = scenario(s, choix, 40000, 280);
+  const variantes = ['12%', '45%'].map(hypothese => {
+    const autre = choix.every(v => v === hypothese) ? d
+      : scenario(s, Array(s.adversaires).fill(hypothese), 12000, 75).d;
+    return { range: hypothese, equite: autre.equite, action: autre.action, titre: autre.titre };
+  });
+  if (variantes.some(v => v.action !== d.action))
+    d.raisons.push('Le choix change selon les mains adverses supposées. Vérifie la range avant de trancher.');
+  const lecture = s.tableau.length ? lireMain(s.main, s.tableau) : null;
+  if (lecture) {
+    d.raisons.unshift(lecture.description + ' · Tableau ' + lecture.texture.description + '.');
+    const rangs = s.main.map(rangDe);
+    if (lecture.categorie === PAIRE && s.tableau.length < 5 && !lecture.texture.paire && rangs[0] !== rangs[1]) {
+      const n = 50 - s.tableau.length;
+      d.raisons.push(`Deux cartes donnent un brelan et trois une double paire avec tes deux cartes privées au prochain tirage (${pct(5/n)} sur ${n} cartes inconnues). Elles ne garantissent pas la victoire.`);
+    }
+  }
+  if (s.miseProposee) {
+    const seuil = s.miseProposee / (s.miseProposee + s.pot);
+    d.raisons.push(`Miser ${s.miseProposee} représente ${pct(s.miseProposee / s.pot, 0)} du pot. Pour un bluff sans équité, il faudrait que tous les adversaires passent plus de ${pct(seuil)} du temps.`);
+  }
+  return { ...d, variantes, victoire: r.joueurs[0].victoire, egalite: r.joueurs[0].egalite,
+    tirages: r.echantillons, erreur: 1.96*r.joueurs[0].erreurType };
 }

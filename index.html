@@ -419,8 +419,14 @@ header.entete > div { width: 100%; }
   <section class="vue" id="vue-ecran" aria-label="Lecture de l’écran" hidden>
     <div class="panneau">
       <div class="groupe">
-        <p class="etiquette">Lecture expérimentale · Hold’em</p>
-        <p>Choisis « Écran entier » et laisse une seule table visible. Le modèle local reçoit tout ce qui apparaît sur la surface partagée, sans son. Aucune capture enregistrée par l’application.</p>
+        <p class="etiquette">Lecture de table · Hold’em</p>
+        <label class="champ">Mode de lecture
+          <select id="ecran-mode">
+            <option value="rapide">Poker Master solo · Lecture rapide</option>
+            <option value="ia">Autre interface · Ollama expérimental</option>
+          </select>
+        </label>
+        <p class="aide" id="ecran-guide">Affiche les quatre sièges et les boutons de Poker Master. Les symboles sont reconnus par leur forme, même avec quatre couleurs. La lecture reste locale, sans Ollama. Les pseudos ne sont pas lus dans ce mode.</p>
         <div class="ligne">
           <button class="bouton" id="ecran-debut">Partager mon écran</button>
           <button class="bouton-secondaire" id="ecran-fin" hidden>Arrêter le partage</button>
@@ -430,7 +436,7 @@ header.entete > div { width: 100%; }
       <label class="champ">Range supposée pour chaque adversaire
         <input id="ecran-range" type="text" value="25%" spellcheck="false">
       </label>
-      <details open>
+      <details id="configuration-vision">
         <summary>Modèle de vision local</summary>
         <div class="groupe">
           <p class="aide" role="status" id="modele-etat">Qwen3-VL 2B Instruct · 1,9 Go</p>
@@ -438,7 +444,7 @@ header.entete > div { width: 100%; }
         </div>
         <p class="aide">Sur Windows, Installer.cmd configure la vision. Pour une installation manuelle, installe <a href="https://ollama.com/download" target="_blank" rel="noreferrer">Ollama</a>, lance-le puis exécute <code>ollama pull qwen3-vl:2b-instruct</code> dans un terminal.</p>
       </details>
-      <p class="aide">Pour l’entraînement et les parties où l’assistance est autorisée. Le conseil compare suivre et se coucher, ou checker et miser pour la valeur. Il ignore les relances, les futures mises et le rake. La lecture peut confondre les cartes et le tour de jeu. Vérifie chaque donnée. Les images de plus de 15 secondes sont écartées.</p>
+      <p class="aide">Pour l’entraînement et les parties où l’assistance est autorisée. Vérifie les cartes et montants. L’estimation ignore les relances, les futures mises et le rake.</p>
     </div>
     <div class="panneau conseil">
       <div id="ecran-resultat" aria-live="polite"></div>
