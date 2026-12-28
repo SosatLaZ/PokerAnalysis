@@ -1,8 +1,10 @@
-# Poker Analysis — la table de décision
+# Poker Analysis en direct
 
-Savoir si un coup se joue, au Texas Hold'em No Limit : ton **équité** contre la
-range adverse, la **cote du pot**, et le **verdict** (suivre, se coucher, tapis).
-Puis, après la session, **détecter** où part l'argent dans ton historique de mains.
+L’application ouvre directement le partage d’écran. Elle affiche la recommandation,
+les cartes, le prix, le pot et les hypothèses du calcul pour les parties privées et
+les entraînements où l’assistance est autorisée. Elle ne joue aucune action.
+Le [règlement de Betclic](https://dam.begmedia.com/account/terms-and-conditions/BetclicFr/Fr/TermsAndConditions.html)
+interdit notamment l’assistance en temps réel et les HUD tiers.
 
 ## Installer l’application Windows x64
 
@@ -14,7 +16,7 @@ compile PokerAnalysis.exe et teste une main avant de créer les raccourcis.
 Elle réutilise Ollama ou lance son installation via WinGet et télécharge
 Qwen3-VL 2B Instruct si absent. Prévois plusieurs Go et une connexion Internet.
 
-Dans **Écran → Modèle de vision local**, le bouton de vérification installe
+Dans **Réglages IA · Ollama**, le bouton de vérification installe
 `qwen3-vl:2b-instruct` si nécessaire et vérifie que le modèle accepte des images.
 La variante standard `qwen3-vl:2b` est distincte et reste intacte.
 
@@ -25,64 +27,49 @@ les données locales, Ollama et les modèles.
 
 **Épingler** garde la fenêtre Windows au premier plan jusqu’au prochain clic ou à la fermeture.
 
-**Twister direct sous Windows.** Dans Écran, partage de préférence la fenêtre du jeu.
-Le lecteur repère une paire de cartes claires en bas et les cartes communes
-au-dessus. Windows lit les textes français ou anglais dans la zone de jeu.
-Il faut un pot, des jetons entiers et des boutons alignés. Les cartes superposées,
-les sommes en devise ou en BB, les pots annexes et les dispositions non reconnues
-peuvent empêcher le calcul. Deux lectures concordantes précèdent le conseil.
-Le contrôle de mouvement écarte les changements pendant l’OCR. Ce filtre peut
-aussi écarter des animations. Les tests Twister utilisent des images synthétiques.
+## Partager une table
 
-La décision préflop spécialisée exige des blindes, une position, une profondeur
-effective et une séquence de mises reconnues. Sinon, comparaison simple entre
-payer et passer ou entre parole et mise. Si le nombre de joueurs est ambigu,
-le choix doit concorder contre un et deux adversaires. La lecture des délais
-par le liseré de siège est spécifique à Poker Master. Les temps de traitement
-de l’image ne mesurent pas la réflexion d’un joueur.
+Choisis **Twister direct** sous Windows, clique sur **Partager mon écran** et
+sélectionne une fenêtre avec une seule table. Laisse visibles les cartes, le pot
+en jetons entiers et la totalité des boutons. Clique sur **Épingler** pour garder
+le conseil au-dessus des autres fenêtres. **Arrêter le partage** libère le flux.
 
-**Twister en saisie rapide.** Choisis trois joueurs ou le duel, règle les blindes
-et le tapis effectif, puis clique les cartes. En duel, la petite blinde a le bouton.
-Le modèle préflop gère notamment l’ouverture, la défense, le limp et le tapis.
-Après le flop, indique le pot incluant la mise et le prix à payer. Vérifie les
-hypothèses de la première décision de rue. La stratégie utilise des heuristiques,
-sans garantie de gain, et ne modélise pas les pots annexes.
+Le lecteur examine les deux cartes droites ou inclinées et superposées, ainsi que
+les cartes communes droites. Il distingue les familles par la forme des symboles.
+L’affichage utilise le vert pour ♣, le bleu pour ♦, le rouge pour ♥ et le noir pour ♠.
+Un autre thème peut modifier la géométrie des coins et empêcher la lecture.
 
-**Poker Master solo à quatre sièges.** Choisis le mode local. Python embarqué
-vérifie la segmentation des chiffres. Seul le mode avec pseudos IA envoie
-les bandeaux à Ollama local. Vision IA pour une autre table transmet la surface
-partagée à Ollama. Le second avis est distinct et facultatif. Il choisit des
-points à examiner à partir de données structurées sans pseudo ni image.
-Les chiffres affichés viennent toujours du calcul local.
+Windows lit les textes en français et en anglais. Le prix et le pot peuvent figurer
+sous leur libellé. Les annonces de blindes à venir sont écartées. La lecture
+locale attend deux images concordantes avant la première recommandation.
+En cas de doute sur le prix, les cartes peuvent rester visibles sans conseil.
+Deux images identiques confirmées évitent de relancer inutilement la reconnaissance
+pendant 1,2 seconde. La vidéo figée fait expirer l’action après 2,2 secondes.
 
-Partage la fenêtre ou l’écran entier. Garde visibles le tapis, les trois sièges
-adverses, les cartes blanches (au moins 56 pixels de large) et les boutons.
-Deux images concordantes sont nécessaires. La forme du symbole distingue les quatre familles, même si les teintes changent. La lecture suppose une seule table, des jetons
-entiers et la disposition de bureau. Un changement de thème, de zoom ou de
-disposition peut empêcher la lecture ou provoquer une erreur. Vérifie le résumé.
-Les scénarios à 12 % et 45 % servent à comparer les hypothèses de range.
+Après détection, la recherche commence autour des cartes et revient à toute la
+surface partagée si la table bouge ou change de taille. Le fil du coup indique
+le dernier pot confirmé par rue. Une régression du tableau ou du pot interrompt
+le conseil. En cas de coupure, la reprise reste automatique tant que le partage
+est actif. Le lecteur ne peut pas retrouver les actions qui se sont déroulées
+hors champ.
 
-**Autres interfaces, vision expérimentale.** Sur une GTX 1650 de 4 Go, une capture de test a pris
-41 s au démarrage et le modèle a mal identifié les cartes et le tour. Les lectures
-de plus de 15 s ne déclenchent aucun conseil. Vérifie les données ou utilise la
-saisie manuelle. Le calcul d’équité et l’entraînement fonctionnent sans modèle.
+Préflop, le modèle Twister spécialisé exige des blindes, une position, un tapis
+effectif et une séquence de mises reconnus. Sinon le moteur compare le prix
+à l’équité estimée ou évalue une mise de valeur. Si le nombre de joueurs est
+incertain, le choix doit concorder contre un et deux adversaires. Les pots
+annexes, les primes et les paliers de gains restent hors calcul.
 
-### Lire le bilan après le partage
+**Local · Poker Master** lit les cartes et les mises sur l’appareil.
+**Local + pseudos IA** envoie uniquement les bandeaux à Ollama local.
+**Vision IA · Autre table** soumet toute la surface partagée au modèle local.
+Une image modifiée ou vieille de plus de 2,2 secondes est écartée. Ce délai
+peut empêcher toute réponse sur une petite configuration. Le bouton
+**Demander un second avis** fonctionne indépendamment du lecteur local
+et transmet à Ollama les chiffres du coup sans image ni pseudo.
 
-Dans **Écran**, le bouton unique de fin de main de Poker Master retire le conseil.
-Le lecteur reste actif pour la distribution suivante. Le journal IndexedDB conserve les événements
-sur cet appareil sans purge par ancienneté, sous réserve d’espace disponible.
-L’aperçu actif conserve 500 événements récents. L’export reprend la session entière.
-Les archives locales antérieures sont importées si elles existent. Les événements
-déjà supprimés et les anciens liens anonymes ne peuvent pas être reconstitués.
-Sous Mémoire, ouvre Historique et scores pour consulter les actions par pseudo
-et par rue. Oublier un profil retire le lien avec son nom dans le format courant.
-Supprimer un bilan efface les événements archivés de la session. Les agrégats
-d’entraînement restent gérés séparément par les commandes des profils. **Exporter le rapport JSON** donne les cartes visibles, le pot, les
-choix proposés, les scénarios, les délais et les observations adverses.
-Les pseudonymes sont remplacés par des identifiants propres à chaque session.
-Les dates et les cartes restent présentes. Aucun rapport n’est envoyé automatiquement.
-Un conseil ne renseigne ni sur l’action réellement jouée ni sur le gain du joueur.
+Les profils utilisés en direct restent sur cet appareil. Le retrait des onglets
+de bilan ne supprime pas les anciennes données. La nouvelle interface
+n’ajoute plus de sessions au journal. Aucun écran n’est enregistré sur disque.
 
 Le format automatique traite Poker Master solo comme une table libre.
 Sur les autres interfaces, vérifie le format annoncé par le modèle.
@@ -104,63 +91,12 @@ chaque essai. Ces fréquences décrivent des actions visibles et ne donnent
 pas la probabilité de bluff. Seule l’adaptation préflop après 20 observations
 modifie les ranges du calcul d’équité.
 
-## Ce que ça fait
+## Démarrer en développement
 
-| Outil | Question | Comment |
-|---|---|---|
-| **Entraînement** | « Est-ce que je joue bien, et est-ce que je fais n'importe quoi ? » | Une table Spin & Rush (3 joueurs, 500 jetons, blindes qui montent), tête-à-tête ou cash 6-max contre des bots à 4 profils. Chaque décision est chronométrée et jugée par les 4 profils : bon, choix de style, erreur, n'importe quoi. Bilan : score de discipline, temps de décision, style le plus proche, tilt. |
-| **Suivre ou pas** | « Je paie 6 dans un pot de 12 avec A♥K♥ sur Q♥7♥2♣, c'est rentable ? » | Équité exacte (ou Monte-Carlo) contre une range, comparée à la cote du pot ; EV du call, rake et gains implicites compris. |
-| **Tapis ou pas** | « 10 bb en petite blinde avec A7o, je pousse ? » | Probabilité que tout le monde se couche, équité quand on est suivi, espérance du tapis. Fait pour les tournois et les Twister. |
-| **Suivi** | « Combien je gagne vraiment, où, et contre qui ? » | Comme PokerTracker : base de mains sans doublon, courbe de gains et d'all-in EV, résultats par jour, limite et position, filtres (cartes, position, tapis, abattage, adversaire…), rejeu coup par coup, stats de chaque adversaire. |
-| **Analyse de session** | « Je perds parce que je joue mal ou parce que je n'ai pas de chance ? » | VPIP, PFR, agression, abattages, résultats par position ; fuites détectées ; chance sur les tapis (attendu contre réel) ; calls et abandons contraires à la cote. |
-
-## Démarrer
-
-```bash
-npm test
-npm run web              # la page sur http://localhost:8080 (ta base de mains est gardée dans data/)
-node bin/poker.js aide   # la ligne de commande
-```
-
-### La page
-
-`npm run web`, puis http://localhost:8080. Parmi les outils disponibles : *Suivre ou pas*,
-*Tapis ou pas*, *Analyse de session*. Tout se recalcule dès qu'une carte ou un
-montant change. Les modules ES ne se chargent pas en ouvrant `index.html`
-directement depuis le disque : passe par le serveur.
-
-### Version web et lecture de table
-
-Lance `npm run web`, ouvre [Écran](http://localhost:8080/#ecran) dans Chrome ou Edge
-et clique sur **Installer l’application**. Après le premier chargement, l’interface
-peut démarrer depuis le cache. Relance le serveur pour les mises à jour et pour
-accéder aux historiques du dossier data/. Hors connexion, Suivi utilise une base
-distincte dans le navigateur. Garde le même navigateur, le même hôte et le même port.
-
-1. Installe [Ollama](https://ollama.com/download), lance-le et exécute
-   `ollama pull qwen3-vl:2b-instruct`. Le modèle nécessite plusieurs Go. Aucune clé API.
-2. Clique sur **Partager mon écran**, choisis l’écran entier ou une fenêtre et
-   laisse une seule table visible. Masque les informations privées. Utilise cette
-   fonction uniquement pour l’entraînement ou si le règlement le permet.
-3. Vérifie l’heure, les cartes, le pot et la mise. **Corriger** coupe le partage
-   et ouvre le calculateur avec la range commune. Sortir de l’onglet coupe aussi le flux.
-
-Chaque lecture envoie une image JPEG au modèle sur 127.0.0.1:11434. Aucun son,
-aucune sauvegarde d’image par l’app. Une nouvelle lecture commence 1,5 s après
-la précédente. Les images de plus de 15 s sont écartées. La vitesse dépend du PC.
-Une lecture erronée ou un changement de tour peut rendre un conseil caduc.
-Le moteur estime le call face au fold ou une mise de valeur face au check,
-sans modéliser les relances, les pots annexes ou toutes les actions futures.
-
-Les pseudos et compteurs restent dans le stockage local du navigateur. Les deux
-cartes privées servent à distinguer les mains successives. Deux distributions
-identiques peuvent se confondre. Les pseudos identiques entre salles aussi.
-Seule la première action lisible par rue est comptée. La fraction de calls et
-relances parmi les folds, calls et relances préflop observés sert à ajuster une
-range en pourcentage après 20 observations, de 10 points au maximum. Cette
-estimation partielle ne remplace pas le VPIP des historiques dans Suivi.
-Décoche l’adaptation pour conserver la range saisie. Arrête le partage avant
-d’effacer les profils pour éviter leur réapparition à la capture suivante.
+Exécute `npm test` pour les tests du moteur et `npm run web` pour la page
+locale sur http://localhost:8080. Les pages `/test/eventails.html` et
+`/test/cartes-visuelles.html` vérifient les symboles sur des images synthétiques.
+Le navigateur seul ne possède pas le moteur OCR de l’application Windows.
 
 ### La ligne de commande
 
@@ -253,16 +189,9 @@ n'est jamais avalée : elle est listée avec sa raison.
 
 Le format d'export des mains de Betclic n'a pas pu être vérifié : aucune
 spécification publique, et aucun fichier réel dans ce dépôt. Si ton export
-n'est pas lu (la page et la commande listent les mains ignorées et pourquoi),
+n'est pas lu (la commande liste les mains ignorées et pourquoi),
 ajoute quelques mains anonymisées dans `exemples/` : l'adaptation tient dans
 `src/analyse/historique.js`.
-
-## Ce que l'outil ne fait pas
-
-Il ne lit pas l'écran ni le logiciel de Betclic, et ne joue pas à ta place.
-Les salles régulées interdisent en général les logiciels d'aide pendant le
-jeu, sous peine de fermeture du compte : vérifie le règlement de Betclic.
-C'est un outil d'étude, pour préparer ses décisions et relire ses sessions.
 
 ## Organisation
 
@@ -272,7 +201,7 @@ src/strategie/  décision (cote, tapis), lecture du coup, profils, bot
 src/jeu/        la table d'entraînement et les bots qui y jouent
 src/analyse/    historiques, détection, rythme et tilt, adversaires, entraînement
 bin/poker.js  la ligne de commande
-index.html    la page ; web/ (app.js, entrainement.js, ui.js) la branche sur le moteur
+index.html    interface en direct et modules web/
 scripts/      serveur local, génération du classement
 exemples/     une session fictive pour essayer l'analyse
 test/         node --test

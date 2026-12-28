@@ -1,9 +1,13 @@
+import { journal } from './journal.js';
 import { $, el } from './ui.js';
 import { observer, ajusterRange } from '../src/analyse/memoire.js';
 
 const stockage = 'poker-profils-v1';
 
-export function memoireLocale(bilan) {
+export function memoireLocale() {
+  // Les anciens journaux ne sont ouverts que pour respecter une demande d’oubli.
+  let ancien;
+  const oublierArchive = (...args) => (ancien ??= journal('poker-bilans-v1')).oublier(...args);
   let cle = stockage, format = 'inconnu', id = 0, travail;
   const sortie = $('tendances');
   try {
@@ -36,22 +40,20 @@ export function memoireLocale(bilan) {
     liste.replaceChildren(...joueurs.slice(0, 50).map(p => {
       const { fold = 0, call = 0, raise = 0, bet = 0, check = 0, allin = 0 } = p.gestes;
       const oublier = el('button', { class: 'bouton-secondaire' }, 'Oublier');
-      oublier.onclick = () => { bilan.archive.oublier(format,p.nom); base.delete(p.nom); id++; sortie.replaceChildren(); enregistrer(); afficher(); };
-      const historique=el('button',{class:'bouton-secondaire'},'Historique et scores');
-      historique.onclick=()=>bilan.archive.consulter(format,p.nom);
+      oublier.onclick = () => { oublierArchive(format,p.nom); base.delete(p.nom); id++; sortie.replaceChildren(); enregistrer(); afficher(); };
       const temps = (p.historique || []).filter(h=>h.ms).map(h=>h.ms).sort((a,b)=>a-b);
       return el('div', { class: 'profil' },
         el('div', {}, el('strong', {}, (actifs.includes(p.nom) ? '● ' : '') + p.nom),
           el('p', { class: 'aide' }, p.mains + (p.mains === 1 ? ' main vue' : ' mains vues') + ' · Folds ' + fold + ' · Calls ' + call +
             ' · Checks ' + check + ' · Mises ' + bet + ' · Relances ' + raise + ' · Tapis ' + allin),
-          temps.length ? el('p',{class:'aide'},temps.length+' tours chronométrés · Médiane '+(temps[Math.floor(temps.length/2)]/1000).toFixed(1)+' s') : null), historique, oublier);
+          temps.length ? el('p',{class:'aide'},temps.length+' tours chronométrés · Médiane '+(temps[Math.floor(temps.length/2)]/1000).toFixed(1)+' s') : null), oublier);
     }));
   }
   recherche.oninput = afficher;
   $('oublier-tout').onclick = () => {
     if (confirm('Effacer tous les profils du format affiché ?')) {
       id++; sortie.replaceChildren();
-      bilan.archive.oublier(format);
+      oublierArchive(format);
       base.clear();
       enregistrer();
       afficher();
@@ -67,23 +69,8 @@ export function memoireLocale(bilan) {
       try { base = new Map(JSON.parse(localStorage.getItem(cle) || '[]')); } catch {}
       actifs = []; id++; sortie.replaceChildren(); afficher();
     },
-    actualiser(x, sieges, identifies = true) {
-      const noter = (nom,geste,identite=nom)=>bilan.noter({type:'adversaire',format,...geste,
-        main:x.main,tableau:x.tableau,pot:x.pot,origine:x.origine||'IA'},nom,identite);
-      // Une identification tardive enrichit le profil sans doubler les
-      // événements du rapport. Les sièges anonymes restent en mémoire vive.
-      if (sieges) x.joueurs.forEach((j,i)=>{
-        const cle='Siège '+(i+1);
-        const main=x.numero+'-'+x.main.join('');
-        const p=sieges.get(cle);
-        const rue=x.tableau.length;
-        if (j.action==='?' || (p?.main===main && (p.action==='fold' || (p.rue===rue && p.action===j.action)))) return;
-        sieges.set(cle,{main,rue,action:j.action});
-        noter(cle,{rue,action:j.action,ms:j.ms??null,bornes:j.bornes,
-          classe:j.action==='fold'?0:['check','call'].includes(j.action)?1:2},
-          identifies?j.pseudo.trim().normalize():null);
-      });
-      actifs = x && identifies ? observer(base, x, sieges ? undefined : noter) : [];
+    actualiser(x, identifies = true) {
+      actifs = x && identifies ? observer(base, x) : [];
       id++;
       if (actifs.length && travail) {
         const joueurs = actifs.map(nom=>({nom,historique:base.get(nom).historique || [],

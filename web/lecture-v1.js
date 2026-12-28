@@ -19,30 +19,7 @@ function variantes(s,d,libelle) {
   return bloc('v-box',bloc('v-enligne',texte('v-label','Sensibilité aux mains adverses'),texte('aide',s.aSuivre?'Équité  /  EV':'Équité')),
     ...lignes.map(v=>ligne(v.range,v.equite,d.equiteRequise,s.aSuivre?v.ev:null)));
 }
-function tester(s,d) {
-  const suite = d.suite;
-  const racine = el('details',{},el('summary',{},'Simuler les réponses de la grosse blinde'));
-  const resultat = el('p',{class:'v-simulation'});
-  function curseur(titre) {
-    const c = el('input',{type:'range',min:0,max:100,value:0,step:5});
-    const v = el('output',{});
-    racine.append(el('label',{class:'champ'},bloc('v-enligne',titre,v),c));
-    c.oninput = () => { v.textContent = c.value+' %'; calcul(); };
-    return c;
-  }
-  const relance = curseur('Elle surrelance et je passe');
-  const suit = curseur('Sinon, elle suit');
-  function calcul() {
-    const r = +relance.value/100, q = +suit.value/100;
-    const ev = (1-r)*((1-q)*d.ev+q*suite.ev)-r*s.aSuivre;
-    resultat.textContent = (ev>0?'Suivre '+s.aSuivre:'Se coucher')+' dans cette simulation · EV du call '+jetons(ev)+' '+s.unite;
-  }
-  relance.oninput(); suit.oninput();
-  racine.append(resultat,texte('aide','Hypothèses manuelles. Aucun autre pari après le flop dans ce calcul.'));
-  return racine;
-}
-
-export function tableauDecision(s,d,libelle,date,bouton,demanderIA) {
+export function tableauDecision(s,d,libelle,date,demanderIA) {
   const suite = d.suite;
   const {titre,raison:conseil,action,fragile} = d.consigne;
   const ton = action==='SE_COUCHER' ? 'mauvais' : 'bon';
@@ -62,12 +39,11 @@ export function tableauDecision(s,d,libelle,date,bouton,demanderIA) {
     ...[[d,0,'Elle passe'],[suite,suite.complement,'Elle suit']].map(([v,plus,lib])=>
       bloc('v-branche',el('b',{},lib),texte('','Pot '+(s.pot+s.aSuivre+plus)),
         texte('','Équité '+pct(v.equite)),texte('','Seuil '+pct(v.seuil??v.equiteRequise)),
-        texte(v.ev<0?'v-perte':'v-gain','EV '+jetons(v.ev)))),
-    tester(s,d)) : null;
+        texte(v.ev<0?'v-perte':'v-gain','EV '+jetons(v.ev))))) : null;
   const analyse = el('details',{},el('summary',{},'Pourquoi ce choix ?'),
     el('ul',{class:'raisons'},d.raisons.map(t=>el('li',{},t))),
     texte('aide',d.erreur ? d.tirages.toLocaleString('fr-FR')+' tirages · ±'+pct(d.erreur)+' hors erreur de lecture et hypothèses de jeu.' :
-      d.methode==='exacte'?'Énumération exacte pour ces ranges.':'Simulation sans variation mesurée.'),bouton);
+      d.methode==='exacte'?'Énumération exacte pour ces ranges.':'Simulation sans variation mesurée.'));
   const chances = el('details',{},el('summary',{},'Combinaisons à l’abattage'),
     ...d.repartition.filter(x=>x.frequence>0).reverse().map(x=>ligne(x.categorie,x.frequence,0,null)),
     texte('aide','Fréquence de ta main finale, même si elle perd.'));

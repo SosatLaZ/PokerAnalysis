@@ -33,7 +33,7 @@ export function cartesEnLigne(cartes) {
   return el(
     'span',
     { class: 'carte-texte' },
-    cartes.map((c) => el('span', { class: estRouge(c) ? 'rouge' : 'noir' }, lettreRang(c) + SYMBOLES[couleurDe(c)])),
+    cartes.map((c) => el('span', { class: estRouge(c) ? 'rouge' : 'noir', 'data-signe': SYMBOLES[couleurDe(c)] }, lettreRang(c) + SYMBOLES[couleurDe(c)])),
   );
 }
 

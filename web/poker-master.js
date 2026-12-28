@@ -91,7 +91,7 @@ function bandes(m, vertical = false) {
   return liste;
 }
 
-function forme(m, x0 = 0, x1 = m.w, y0 = 0, y1 = m.h) {
+export function forme(m, x0 = 0, x1 = m.w, y0 = 0, y1 = m.h) {
   let l = x1,
     r = x0,
     t = y1,
@@ -161,7 +161,7 @@ function centreVide(f) {
   return n > 15 ? total / n : null;
 }
 
-function reconnaitre(f, choix, seuil = 0.26) {
+export function reconnaitre(f, choix, seuil = 0.26) {
   if (!f) throw Error('Texte absent');
   const scores = [];
   const hauteur = f.h < 16 ? 13 : 24;

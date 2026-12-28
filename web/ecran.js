@@ -3,10 +3,9 @@ import { lirePokerMaster, verifierChiffres } from './poker-master.js';
 import { bandeaux, lireNoms, segmenter } from './hybride.js';
 import { $, el, cartesEnLigne } from './ui.js';
 import { tableauDecision } from './lecture-v1.js';
-import { analyserTwister } from './twister-direct.js';
+import { analyserTwister, avancerMain } from './twister-direct.js';
 import { pct, signe } from '../src/moteur/format.js';
 import { chronometre } from '../src/analyse/tendances.js';
-import { bilans } from './bilan.js';
 import { lireCarte, nomCarte } from '../src/moteur/cartes.js';
 import { consigne, formatEcran, lireEcran, conseillerEcran, detecterBlindes } from '../src/analyse/ecran.js';
 
@@ -52,7 +51,7 @@ export async function analyserImage(image, signal, observer) {
   return s;
 }
 
-export function brancherEcran(copier) {
+export function brancherEcran() {
   const installer = $('modele-installer');
   const message = texte => { $('modele-etat').textContent = texte; };
   installer.onclick = async () => {
@@ -67,8 +66,7 @@ export function brancherEcran(copier) {
       installer.disabled = false;
     }
   };
-  const bilan = bilans();
-  const memoire = memoireLocale(bilan);
+  const memoire = memoireLocale();
   const format = $('format-jeu'), rake = $('rake-jeu'), tapis = $('tapis-jeu'), manuel = $('sieges-manuels');
   let contexte, detecte = 'inconnu', chrono = chronometre(), numero = 0, mesures = {}, derniereVue;
   const formats = {inconnu:'Format inconnu',libre:'Table libre',cash:'Cash game',tournoi:'Tournoi',twister:'Twister / Spin'};
@@ -108,7 +106,7 @@ export function brancherEcran(copier) {
     format.disabled = mode.value==='twister';
     manuel.closest('details').hidden = mode.value==='twister';
     $('ecran-guide').textContent = mode.value==='twister'
-      ? 'Partage une table en jetons entiers. Cartes claires en bas, pot et boutons visibles. OCR Windows local, sans envoi à Ollama.'
+      ? 'Une seule table en jetons, cartes claires en bas. Affiche le pot et les boutons en entier. Lecture locale Windows.'
       : mode.value === 'ia'
       ? 'Calcul local. Seuls les bandeaux des joueurs sont lus par Ollama.'
       : mode.value === 'vision' ? 'Ollama local reçoit toute la surface partagée. Lecture lente et expérimentale. Vérifie les cartes.' : aide;
@@ -116,13 +114,31 @@ export function brancherEcran(copier) {
   mode.onchange();
   const debut = $('ecran-debut'), fin = $('ecran-fin'), statut = $('ecran-statut');
   const sortie = $('ecran-resultat'), range = $('ecran-range');
-  let session, minuterie, expiration, candidat, affiche, derniereImage;
+  const badge = $('direct-etat'), titre = $('direct-titre'), aideDirect = $('direct-aide');
+  const aideInitiale = aideDirect.textContent;
+  let apercu;
+  function afficherAttente(texte, cartes) {
+    const actif = !!session;
+    badge.classList.toggle('actif', actif);
+    badge.textContent = actif ? 'En direct' : 'En pause';
+    const lu = cartes && [...cartes.main, ...cartes.tableau].map(lireCarte);
+    const cle = JSON.stringify([texte,lu]);
+    if (cle === apercu) return;
+    apercu = cle;
+    titre.replaceChildren(lu ? 'Cartes détectées' : actif ? 'Lecture de la table' : 'En attente du partage');
+    if (lu) {
+      titre.append(cartesEnLigne(lu.slice(0,2)));
+      if (lu.length > 2) titre.append(cartesEnLigne(lu.slice(2)));
+    }
+    aideDirect.textContent = texte || aideInitiale;
+  }
+  let session, minuterie, expiration, candidat, affiche, derniereImage, suivi;
   let profil, tableDetectee, prochaineIA, lectureIA;
-  const anonymes = new Map();
   const infoProfils = $('ecran-profils');
 
   let avis, meta, trame, rappel, debutLecture;
   const qualite = $('ecran-mesures');
+  const fil = $('fil-direct');
   async function secondAvis(donnees) {
     avis?.abort();
     avis = new AbortController();
@@ -162,6 +178,9 @@ export function brancherEcran(copier) {
     $('ecran-rythme').textContent = '';
     manuel.value = '';
     session = null;
+    suivi = null;
+    fil.textContent = '';
+    afficherAttente();
     if (rappel != null) video.cancelVideoFrameCallback(rappel);
     trame = rappel = meta = null;
     qualite.textContent = '';
@@ -175,31 +194,18 @@ export function brancherEcran(copier) {
     effacer();
     statut.textContent = message;
     debut.disabled = false;
-    demo.hidden = false;
     fin.hidden = true;
   }
 
-  function afficher(s, date, capture = meta) {
+  function afficher(s, date) {
     s.rake = contexte === 'cash' ? Math.min(20,Math.max(0,Number(rake.value)))/100 : 0;
     const tapisBB = ['tournoi','twister'].includes(contexte) && +tapis.value > 0 ? +tapis.value : null;
     const ranges = s.nombreIncertain ? [] : memoire.ranges(s, range.value);
     const d = conseillerEcran(s, range.value, ranges.map(([, r]) => r));
     if (tapisBB && !s.tableau.length && tapisBB <= 15)
-      d.raisons.unshift('Tapis court · '+tapisBB+' BB. Compare aussi le tapis et le fold dans « Tapis ou pas » avant de décider.');
-    if (date) bilan.noter({type:'conseil',source:mode.value,mesures:capture,branches:d.suite,twister:s.contexteTwister,
-      methode:d.methode,distribution:d.repartition,victoire:d.victoire,partage:d.egalite,reference:d.action,format:contexte,rake:s.rake,tapisBB,
-      main:s.main.map(nomCarte),tableau:s.tableau.map(nomCarte),rue:s.rue,unite:s.unite,
-      pot:s.pot,aSuivre:s.aSuivre,adversaires:s.nombreIncertain?null:s.adversaires,actions:s.actions,
-      ranges:ranges.length ? ranges.map(r=>r[1]) : [range.value],conseil:d.consigne.action,titre:d.consigne.titre,justification:d.consigne.raison,
-      equite:d.equite,seuil:d.equiteRequise,ev:d.ev,variantes:d.variantes,raisons:d.raisons,
-      erreur:d.erreur,tirages:d.tirages,latenceMs:Date.now()-date.getTime()});
-    const bouton = el('button', { class: 'bouton-secondaire' }, 'Corriger dans « Suivre ou pas »');
-    bouton.onclick = () => {
-      arreter();
-      copier(s, range.value);
-    };
+      d.raisons.unshift('Tapis court · '+tapisBB+' BB. Le calcul en jetons ignore les paliers de gains.');
     const libelle = ranges.length ? [...new Set(ranges.map(r=>r[1]))].join(' / ') : range.value;
-    sortie.replaceChildren(...tableauDecision(s,d,libelle,date,bouton,secondAvis));
+    sortie.replaceChildren(...tableauDecision(s,d,libelle,date,secondAvis));
   }
 
   function identifier(sieges, signal) {
@@ -248,15 +254,39 @@ export function brancherEcran(copier) {
       canvas.height = video.videoHeight;
     }
     ctx.drawImage(video, 0, 0);
-    if (mode.value === 'vision') { generique(date,signal,meta); return; }
+    if (mode.value === 'vision') { generique(date,signal); return; }
     if (mode.value === 'twister') {
-      const s = await analyserTwister(canvas,ctx,signal,undefined,video);
+      let lecture;
+      const s = await analyserTwister(canvas,ctx,signal,undefined,video,zone=>{lecture=zone;},suivi)
+        .catch(e=>{
+          if (!signal.aborted) {
+            if (suivi.main && /main ou situation/.test(e.message)) {
+              suivi.main=null;
+              numero++;
+            }
+            fil.textContent=suivi.main ? 'Suivi actif · En attente de la suite du coup' : '';
+            if (!lecture && suivi.repere && !suivi.absence) suivi.absence=performance.now();
+            if (/mouvement|modifiée|trop lent/.test(e.message)) lecture=null;
+            afficherAttente(e.message,lecture);
+            qualite.textContent='';
+            infoProfils.textContent='';
+          }
+          throw e;
+        });
       if (signal.aborted) return;
-      if (Date.now()-date.getTime()>1500) throw Error('Image trop ancienne · Nouvelle lecture');
+      if (Date.now()-date.getTime()>1500) {
+        afficherAttente('Image trop ancienne · Nouvelle lecture');
+        throw Error('Image trop ancienne · Nouvelle lecture');
+      }
       meta.lectureMs=Date.now()-date.getTime();
       const c=s.contexteTwister;
       qualite.textContent = [meta.largeur+' × '+meta.hauteur,meta.lectureMs+' ms',c.position,
         c.bb ? 'Blindes '+c.pb+'/'+c.bb : '', c.stack ? 'Effectif '+c.stack : ''].filter(Boolean).join(' · ');
+      if (suivi.absence && performance.now()-suivi.absence>3000 && s.tableau.length===0 && suivi.main) {
+        suivi.main=null;
+        numero++;
+      }
+      suivi.absence=null;
       return confirmer(s,date,signal,null);
     }
     const analyse = { controles: [] };
@@ -275,10 +305,8 @@ export function brancherEcran(copier) {
       effacer();
       candidat = null;
       affiche = cle;
-      bilan.noter({type:'fin',format:contexte,pot:brut.pot,main:brut.main,tableau:brut.tableau});
       numero++;
       chrono = chronometre();
-      anonymes.clear();
       mesures = {};
       derniereVue = null;
       $('ecran-rythme').textContent = '';
@@ -304,6 +332,7 @@ export function brancherEcran(copier) {
     if (!attente) s.blindes = detecterBlindes(s,analyse.sieges);
     if (attente) {
       effacer();
+      afficherAttente('En attente de ton tour',brut);
       statut.textContent = 'Partage actif · Table détectée · En attente de ton tour';
     }
     {
@@ -321,7 +350,7 @@ export function brancherEcran(copier) {
       }));
       const vue = JSON.stringify([rue,brut.joueurs,contexte]);
       if (vue !== derniereVue) {
-        memoire.actualiser(brut,anonymes,!!noms);
+        memoire.actualiser(brut,!!noms);
         derniereVue = vue;
         affiche = null;
       }
@@ -335,6 +364,8 @@ export function brancherEcran(copier) {
     if (cle !== candidat) {
       effacer();
       candidat = cle;
+      afficherAttente('Confirmation sur une deuxième image…',
+        {main:s.main.map(nomCarte), tableau:s.tableau.map(nomCarte)});
       statut.textContent = 'Table détectée · Confirmation des cartes…';
       return;
     }
@@ -342,29 +373,36 @@ export function brancherEcran(copier) {
       if (master && window.pokerDesktop) await verifierChiffres(master.analyse.controles, master.brut, segmenter);
       if (signal.aborted) return;
       if (!master) {
+        const avancement=avancerMain(suivi.main,s);
+        if (suivi.main && avancement.main!==suivi.main.main) numero++;
+        suivi.main=avancement;
+        fil.textContent='Table suivie · '+avancement.etapes.map(e=>e.rue+' '+e.pot).join(' → ');
         memoire.actualiser({etat:'decision',numero,main:s.main.map(nomCarte),tableau:s.tableau.map(nomCarte),
           pot:s.pot,joueurs:s.siegesLus,origine:'OCR Windows'});
-        infoProfils.textContent=s.siegesLus.length?'Actions lues · '+s.siegesLus.map(j=>j.pseudo).join(' · '):'Aucun pseudo associé avec certitude à une action.';
+        infoProfils.textContent=s.siegesLus.length?'Actions lues · '+s.siegesLus.map(j=>j.pseudo+' ('+j.action+')').join(' · '):'';
       }
       afficher(s, date);
       affiche = cle;
       statut.textContent = (!master ? 'Twister · OCR Windows' : window.pokerDesktop ? 'Local · Python' : 'Poker Master') +
-        ' · Deux lectures concordantes · ' + (Date.now()-date.getTime()) + ' ms pour la dernière lecture et le calcul';
+        ' · Confirmé sur deux images';
     }
     clearTimeout(expiration);
     expiration = setTimeout(() => {
       effacer();
       candidat = null;
+      if (suivi) suivi.png=null;
+      fil.textContent='';
+      afficherAttente('Flux interrompu. Attente d’une image récente…');
       statut.textContent = 'Lecture interrompue · En attente d’une image récente';
     }, 2200);
   }
 
   // La recherche de table continue même pendant une requête Ollama lente.
-  async function generique(date, signal, capture) {
+  async function generique(date, signal) {
     if (lectureIA || Date.now() < prochaineIA) return;
     const controle = new AbortController();
     lectureIA = controle;
-    const attente = AbortSignal.any([signal, controle.signal, AbortSignal.timeout(60000)]);
+    const attente = AbortSignal.any([signal, controle.signal, AbortSignal.timeout(2200)]);
     try {
       const image = document.createElement('canvas');
       const facteur = Math.min(1, 1280 / canvas.width, 800 / canvas.height);
@@ -373,20 +411,25 @@ export function brancherEcran(copier) {
       image.getContext('2d').drawImage(canvas, 0, 0, image.width, image.height);
       statut.textContent = 'Ollama · Analyse générale en cours…';
       let observation;
-      const s = await analyserImage(image.toDataURL('image/jpeg', 0.92).split(',')[1], attente,
-        x => { observation = x; if (!attente.aborted) configurer(x.format); });
-      if (attente.aborted) return;
+      const jpeg = image.toDataURL('image/jpeg', 0.92);
+      const s = await analyserImage(jpeg.split(',')[1], attente, x => { observation = x; });
+      if (signal.aborted || controle.signal.aborted) return;
       effacer();
-      const restant = 15000 - (Date.now() - date.getTime());
+      image.getContext('2d').drawImage(canvas, 0, 0, image.width, image.height);
+      if (image.toDataURL('image/jpeg', 0.92)!==jpeg) throw Error('Image modifiée pendant la lecture IA');
+      const restant = 2200 - (Date.now() - date.getTime());
       if (restant <= 0) throw new Error('Image trop ancienne · Partage uniquement la fenêtre du jeu.');
+      configurer(observation.format);
       memoire.actualiser(observation);
-      afficher(s, date, capture);
+      afficher(s, date);
       expiration = setTimeout(effacer, restant);
       statut.textContent = 'Partage actif · Vérifie les cartes et montants avant toute décision.';
     } catch (e) {
       if (signal.aborted || controle.signal.aborted) return;
       effacer();
-      statut.textContent = 'Partage actif · ' + e.message;
+      const raison = attente.aborted ? 'Modèle trop lent pour cette image · Choisis la lecture locale.' : e.message;
+      afficherAttente(raison);
+      statut.textContent = 'Partage actif · ' + raison;
     } finally {
       if (lectureIA === controle) {
         lectureIA = null;
@@ -405,12 +448,16 @@ export function brancherEcran(copier) {
       if (signal.aborted) return;
       lectureIA?.abort();
       effacer();
+      if (suivi) suivi.png=null;
+      if (/Coup incohérent/.test(e.message)) afficherAttente(e.message);
+      if (mode.value!=='twister' || video.readyState < 2 || video.srcObject?.getVideoTracks()[0]?.muted)
+        afficherAttente(e.message);
       chrono = chronometre();
       $('ecran-rythme').textContent = '';
       candidat = null;
       statut.textContent = 'Partage actif · ' + e.message;
     } finally {
-      if (!signal.aborted) minuterie = setTimeout(() => lire(signal), 180);
+      if (!signal.aborted) minuterie = setTimeout(() => lire(signal), mode.value==='twister' && candidat ? 100 : 180);
     }
   }
   const demo = $('ecran-demo');
@@ -432,7 +479,6 @@ export function brancherEcran(copier) {
     if (!navigator.mediaDevices?.getDisplayMedia) return arreter('Partage indisponible. Utilise Chrome ou Edge sur localhost.');
     debut.disabled = true;
     mode.disabled = true;
-    demo.hidden = true;
     fin.hidden = false;
     session = new AbortController();
     const { signal } = session;
@@ -444,14 +490,19 @@ export function brancherEcran(copier) {
       video.srcObject = flux;
       flux.getVideoTracks()[0].onended = () => { if (!signal.aborted) arreter(); };
       statut.textContent = 'Partage actif · Initialisation…';
+      suivi = {changement:()=>{
+        if (affiche) {
+          effacer();
+          afficherAttente('Changement détecté · Vérification des montants…');
+        }
+      }};
+      afficherAttente('Recherche de ta main et des boutons de jeu…');
       tableDetectee = false;
-      bilan.commencer();
       configurer('inconnu');
       chrono = chronometre();
       mesures = {};
       derniereVue = null;
       numero = Date.now();
-      anonymes.clear();
       prochaineIA = 0;
       debutLecture = performance.now();
       if (video.requestVideoFrameCallback) {

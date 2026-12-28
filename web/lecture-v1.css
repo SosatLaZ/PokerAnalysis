@@ -1,15 +1,11 @@
-/* Le rapport et les réglages restent accessibles sous la décision. */
-body:has(#vue-ecran:not([hidden])),body:has(#vue-twister:not([hidden])) {padding-top:12px}
-.page:has(#vue-twister:not([hidden])) .sous-titre {display:none}
-.page:has(#vue-twister:not([hidden])) {gap:12px}
-.page:has(#vue-twister:not([hidden])) h1 {font-size:1.55rem}
-.page:has(#vue-twister:not([hidden])) .marque img {width:36px;height:36px}
+/* La décision garde la priorité sur les petits écrans. */
+body {padding-top:12px}
 .page:has(#vue-ecran:not([hidden])) {gap:14px;max-width:1220px}
 .page:has(#vue-ecran:not([hidden])) .sous-titre {display:none}
 .page:has(#vue-ecran:not([hidden])) h1 {font-size:1.55rem}
 .page:has(#vue-ecran:not([hidden])) .marque img {width:36px;height:36px}
 .page:has(#vue-ecran:not([hidden])) header {align-items:center}
-.page:has(#vue-ecran:not([hidden])) header>div {width:auto;flex:1}
+.page:has(#vue-ecran:not([hidden])) header>div:first-child {width:auto;flex:1}
 #vue-ecran {grid-template-columns: minmax(265px,29%) minmax(0,1fr);gap:14px}
 #vue-ecran .panneau {gap:14px;padding:16px}
 #vue-ecran .conseil {align-content:start;border-top:1px solid var(--trait);background:var(--surface);min-width:0}
@@ -19,6 +15,7 @@ body:has(#vue-ecran:not([hidden])),body:has(#vue-twister:not([hidden])) {padding
 #vue-ecran label,#vue-ecran select {max-width:100%;width:100%}
 #vue-ecran .groupe {gap:10px}
 #vue-ecran .aide:empty,#tendances:empty {display:none}
+#ecran-resultat:empty ~ #tendances {display:none}
 #vue-ecran #ecran-resultat:not(:empty) {gap:11px;min-width:0}
 #vue-ecran #ecran-resultat>* {min-width:0}
 #vue-ecran details {background:var(--fond);border:1px solid var(--trait);padding:10px 12px}
@@ -65,8 +62,6 @@ body:has(#vue-ecran:not([hidden])),body:has(#vue-twister:not([hidden])) {padding
 .v-branche>* {min-width:76px}
 .v-box input[type=range] {accent-color:var(--tapis);width:100%}
 .v-simulation {font:600 .85rem var(--police-chiffres)}
-#bilan-vision details {margin-top:6px}
-#sessions-vision {flex:1;min-width:160px}
 @media(max-width:980px){
   #vue-ecran {grid-template-columns:255px minmax(0,1fr)}
   .v-cadran {width:86px;height:86px}
@@ -90,27 +85,21 @@ body:has(#vue-ecran:not([hidden])),body:has(#vue-twister:not([hidden])) {padding
 .v-hero .v-gauche {flex:1;min-width:0}
 .v-hero .v-explication {display:block;max-width:54ch}
 .v-cadran .v-label {font-size:.63rem}
-.tw-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.tw-fields input,.tw-fields select {min-width:0;width:100%}
-#tw-cartes {display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:4px}
-#tw-cartes button {background:#f7fafb;color:#162739;min-width:0;cursor:pointer;border:0;border-radius:6px;padding:12px 0;font:800 clamp(.71rem,1.15vw,.92rem) var(--police-titre);box-shadow:0 2px 0 #0002}
-#tw-cartes button.tw-c2 {color:#cc2837}
-#tw-cartes button.tw-c1 {color:#175fb4}
-#tw-cartes button.tw-c0 {color:#0a7349}
-#tw-cartes button[aria-pressed=true] {background:#164f42;color:white;box-shadow:inset 0 0 0 2px #77efc4}
-#tw-cartes button:hover {transform:translateY(-2px)}
-#tw-sortie {display:grid;gap:12px}
-#tw-sortie .v-cartes,#tw-sortie p {margin:0}
-#tw-sortie .v-enligne {border-block:1px solid var(--trait);padding-block:12px;font:600 .86rem var(--police-chiffres)}
-#tw-sortie .aide:empty {display:none}
-#tw-sortie .raisons {font-size:.92rem}
-#vue-twister .aide {margin:0}
-#vue-twister .verdict-panneau {border-top:4px solid var(--tapis);background:linear-gradient(180deg,var(--tapis-doux),var(--surface) 42%)}
-@media(max-width:860px) {
-  #vue-twister .verdict-panneau {grid-row:1}
-  #tw-sortie .raisons {max-height:120px;overflow:auto}
-}
-@media(max-width:600px){
-  #tw-cartes {grid-template-columns:repeat(7,minmax(0,1fr))}
-  #tw-cartes button:nth-child(13n+1){grid-column-start:1}
+.direct-badge {display:flex;align-items:center;gap:8px;padding:8px 14px;border:1px solid var(--trait);border-radius:24px;color:var(--discret);font-size:.84rem;font-weight:600;white-space:nowrap}
+.direct-badge::before {content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.direct-badge.actif {color:var(--tapis);background:var(--tapis-doux)}
+#vue-ecran .direct-profils {grid-column:1/-1}
+#vue-ecran .direct-profils[open] {display:grid;gap:4px}
+#vue-ecran .direct-profils label {width:auto}
+#vue-ecran .carte-texte [data-signe="♦"] {color:#185db7}
+#vue-ecran .carte-texte [data-signe="♣"] {color:#087044}
+#vue-ecran .carte-texte [data-signe="♥"] {color:#c1283c}
+#vue-ecran .carte-texte [data-signe="♠"] {color:#152336}
+#vue-ecran .apercu:has(.carte-texte) .dos-demo {display:none}
+#vue-ecran .apercu .carte-texte {display:flex;gap:6px;justify-content:center;margin:10px auto}
+#vue-ecran .apercu .carte-texte span {min-width:42px;padding:10px 4px}
+#direct-aide {overflow-wrap:anywhere}
+@media(max-width:500px){
+  #direct-etat {font-size:.75rem;padding:5px 8px}
+  .page:has(#vue-ecran) h1 {font-size:1.15rem}
 }
