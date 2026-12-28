@@ -123,7 +123,10 @@ function exemples(lettre, hauteur) {
   c.height = 80;
   const ctx = c.getContext('2d', { willReadFrequently: true }),
     liste = [];
-  for (const police of ['700 Arial', '800 "Segoe UI"', '900 Arial', '700 Verdana', '800 system-ui']) {
+  const polices = ['700 Arial', '800 "Segoe UI"', '900 Arial', '700 Verdana', '800 system-ui'];
+  if (['Mise','Parole','Suit','Relance','Tapis'].includes(lettre))
+    polices.push('400 Arial', '500 "Segoe UI"', '500 system-ui');
+  for (const police of polices) {
     ctx.font = police.replace(' ', ' ' + Math.round(hauteur * 1.38) + 'px ');
     ctx.fillStyle = '#fff';
     ctx.clearRect(0, 0, c.width, c.height);
@@ -185,7 +188,8 @@ function reconnaitre(f, choix, seuil = 0.26) {
       if (scores.find(([d]) => d === digit)[1] < scores[0][1] + 0.045) return digit;
     }
   }
-  if (scores[0][1] > seuil || scores[1][1] - scores[0][1] < 0.018) throw Error('Symbole ambigu');
+  const marge = scores[0][1] > 0.31 && choix.includes('Mise') ? 0.065 : 0.018;
+  if (scores[0][1] > seuil || scores[1][1] - scores[0][1] < marge) throw Error('Symbole ambigu');
   return scores[0][0];
 }
 
@@ -352,8 +356,45 @@ function lirePot(im, x, y, k, tapis, controles) {
   return montantStable(masques, limite, 'pot', controles);
 }
 
+// À l'abattage, les cartes perdantes deviennent translucides et le siège
+// s'élargit avec le gain. Le bouton unique donne le centre et l'échelle.
+function finDeMain(im, rects) {
+  for (const bouton of rects) {
+    const { x, w, h } = bouton;
+    if (w < 150 || Math.abs(w / h - 320 / 46) > 0.55) continue;
+    const k = w / 320;
+    const cartes = rects.filter(c =>
+      Math.abs(c.y - bouton.y + 107 * k) < 8 * k &&
+      Math.abs(c.x - x + 53 * k) < 76 * k &&
+      Math.abs(c.w - 78 * k) < 7 * k && Math.abs(c.h - 109 * k) < 8 * k
+    ).sort((a,b) => a.x - b.x);
+    if (cartes.length !== 2 || Math.abs(cartes[1].x - cartes[0].x - 83 * k) > 6 * k) continue;
+    const y = cartes[0].y;
+    if (x < 260*k || x + 260*k >= im.width || y < 260*k) continue;
+    const tapis = pixel(im, x - 240*k, y - 195*k);
+    if (distance(tapis, pixel(im, x + 240*k, y - 195*k)) > 48) continue;
+    const fin = { etat: 'terminee', actions: [] };
+    try { fin.pot = lirePot(im, x, y, k, tapis); } catch { /* pot masqué */ }
+    try {
+      const main = cartes.map(c => carteSurImage(im, c));
+      if (main[0] !== main[1]) fin.main = main;
+      const tableau = [];
+      for (let i = -2; i <= 2; i++) {
+        const c = {x:x+i*84*k, y:y-199*k, w:78*k, h:109*k};
+        if (distance(tapis, pixel(im, c.x - 26*k, c.y)) < 42) break;
+        tableau.push(carteSurImage(im, c));
+      }
+      if ([3,4,5].includes(tableau.length) && new Set([...main,...tableau]).size === tableau.length+2)
+        fin.tableau = tableau;
+    } catch { /* Une carte illisible ne doit jamais réactiver un conseil. */ }
+    return fin;
+  }
+}
+
 export function lirePokerMaster(im, analyse) {
   const rects = objets(im);
+  const fin = finDeMain(im, rects);
+  if (fin) return fin;
   const faces = rects.filter((c) => c.type === 1 && c.w > 26 && Math.abs(c.w / c.h - 0.71) < 0.075);
   const paires = [];
   for (const a of faces)
@@ -388,9 +429,8 @@ export function lirePokerMaster(im, analyse) {
   const boutons = proches
     .filter((c) => c.y > y + 60 * k && c.h > 30 * k && c.h < 75 * k && c.w > 90 * k)
     .sort((a, b) => a.x - b.x);
-  if (boutons.length < 2 || boutons.length > 3) throw Error('Table détectée · En attente de ton tour');
-  const bouton = boutons[boutons.length - 2],
-    texte = texteBouton(im, bouton);
+  const attente = boutons.length < 2 || boutons.length > 3;
+  if (attente && !analyse) throw Error('Table détectée · En attente de ton tour');
   const cartes = faces
     .filter(
       (c) => Math.abs(c.x - x) < 220 * k && Math.abs(c.y - y + 200 * k) < 27 * k && Math.abs(c.w - a.w) < 6 * k,
@@ -427,6 +467,13 @@ export function lirePokerMaster(im, analyse) {
       sy = y + dy * k;
     const fond = pixel(im, sx - 62 * k, sy);
     const siegeInfo = { x: sx, y: sy, k, actif: false, action: 'fold' };
+    // Le liseré du siège actif ressort du fond, indépendamment de sa teinte.
+    siegeInfo.tour = attente && [-1, 1].every(sens =>
+      [-35, 0, 40].every(dy => {
+        for (let dx = 84; dx <= 90; dx++)
+          if (distance(fond, pixel(im, sx + sens * dx * k, sy + dy * k)) > 105) return true;
+        return false;
+      }));
     sieges.push(siegeInfo);
     const dos = [-24, 24].map((offset) => {
       const zone = extraire(
@@ -443,9 +490,12 @@ export function lirePokerMaster(im, analyse) {
       adversaires++;
       siegeInfo.actif = true;
       siegeInfo.action = '?';
-      const libelle = contraste(im, sx - 56 * k, sy + 52 * k, 112 * k, 21 * k, fond);
+      const libelle = contraste(im, sx - 56 * k, sy + 46 * k, 112 * k, 34 * k, fond);
       try {
-        const mot = reconnaitre(forme(libelle), ['Mise', 'Parole', 'Suit', 'Relance', 'Tapis'], 0.29);
+        const ligne = bandes(libelle,true).filter(([a,b]) =>
+          b-a >= 7*k && b-a <= 15*k && Math.abs((a+b)/2 - 17*k) < 6*k);
+        if (ligne.length !== 1) throw Error('Action incertaine');
+        const mot = reconnaitre(forme(libelle,0,libelle.w,...ligne[0]), ['Mise', 'Parole', 'Suit', 'Relance', 'Tapis'], 0.35);
         siegeInfo.action = { Mise: 'bet', Parole: 'check', Suit: 'call', Relance: 'raise', Tapis: 'allin' }[mot];
       } catch {
         /* Aucune action lisible. */
@@ -470,6 +520,8 @@ export function lirePokerMaster(im, analyse) {
   const main = [carteSurImage(im, a), carteSurImage(im, b)];
   const tableau = cartes.map((c) => carteSurImage(im, c));
   if (analyse) analyse.sieges = sieges;
+  if (attente) return {etat:'attente', main, tableau, adversaires, actions:[], joueurs:[]};
+  const bouton = boutons[boutons.length - 2], texte = texteBouton(im, bouton);
   const pot = lirePot(im, x, y, k, tapis, analyse?.controles);
   const f = forme(texte);
   let actions, aSuivre;

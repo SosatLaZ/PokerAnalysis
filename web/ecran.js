@@ -3,6 +3,9 @@ import { lirePokerMaster, verifierChiffres } from './poker-master.js';
 import { bandeaux, lireNoms, segmenter } from './hybride.js';
 import { $, el, chiffres, cartesEnLigne } from './ui.js';
 import { pct, signe } from '../src/moteur/format.js';
+import { chronometre } from '../src/analyse/tendances.js';
+import { bilans } from './bilan.js';
+import { lireCarte, nomCarte } from '../src/moteur/cartes.js';
 import { consigne, formatEcran, lireEcran, conseillerEcran } from '../src/analyse/ecran.js';
 
 const api = 'http://127.0.0.1:11434/api/';
@@ -62,7 +65,25 @@ export function brancherEcran(copier) {
       installer.disabled = false;
     }
   };
-  const memoire = memoireLocale();
+  const bilan = bilans();
+  const memoire = memoireLocale(bilan);
+  const format = $('format-jeu'), rake = $('rake-jeu'), tapis = $('tapis-jeu'), manuel = $('sieges-manuels');
+  let contexte, detecte = 'inconnu', chrono = chronometre(), numero = 0, mesures = {}, derniereVue;
+  const formats = {inconnu:'Format inconnu',libre:'Table libre',cash:'Cash game',tournoi:'Tournoi',twister:'Twister / Spin'};
+  function configurer(v) {
+    detecte = Object.hasOwn(formats,v) ? v : 'inconnu';
+    const prochain = format.value === 'auto' ? detecte : format.value;
+    if (prochain === contexte) return;
+    contexte = prochain;
+    memoire.choisir(contexte);
+    $('frais-jeu').hidden = contexte !== 'cash';
+    $('profondeur-jeu').hidden = !['tournoi','twister'].includes(contexte);
+    $('format-info').textContent = formats[contexte] + ' · ' +
+      ({inconnu:'Sélectionne le format si tu le connais.',libre:'Calcul en jetons sans prélèvement.',
+        cash:'Rake appliqué au pot final sans plafond.',tournoi:'Valeur en jetons, hors ICM et paliers de gains.',
+        twister:'Valeur en jetons, hors répartition du jackpot.'})[contexte];
+  }
+  configurer('inconnu');
   const video = document.createElement('video');
   video.muted = true;
   video.playsInline = true;
@@ -96,6 +117,8 @@ export function brancherEcran(copier) {
     lectureIA?.abort();
     profil = lectureIA = null;
     infoProfils.textContent = '';
+    $('ecran-rythme').textContent = '';
+    manuel.value = '';
     session = null;
     clearTimeout(minuterie);
     video.srcObject?.getTracks().forEach(t => t.stop());
@@ -112,8 +135,18 @@ export function brancherEcran(copier) {
   }
 
   function afficher(s, date) {
+    s.rake = contexte === 'cash' ? Math.min(20,Math.max(0,Number(rake.value)))/100 : 0;
+    const tapisBB = ['tournoi','twister'].includes(contexte) && +tapis.value > 0 ? +tapis.value : null;
     const ranges = memoire.ranges(s, range.value);
     const d = conseillerEcran(s, range.value, ranges.map(([, r]) => r));
+    if (tapisBB && !s.tableau.length && tapisBB <= 15)
+      d.raisons.unshift('Tapis court · '+tapisBB+' BB. Compare aussi le tapis et le fold dans « Tapis ou pas » avant de décider.');
+    if (date) bilan.noter({type:'conseil',format:contexte,rake:s.rake,tapisBB,
+      main:s.main.map(nomCarte),tableau:s.tableau.map(nomCarte),rue:s.rue,unite:s.unite,
+      pot:s.pot,aSuivre:s.aSuivre,adversaires:s.adversaires,actions:s.actions,
+      ranges:ranges.length ? ranges.map(r=>r[1]) : [range.value],conseil:d.action,titre:d.titre,
+      equite:d.equite,seuil:d.equiteRequise,ev:d.ev,variantes:d.variantes,raisons:d.raisons,
+      erreur:d.erreur,tirages:d.tirages,latenceMs:Date.now()-date.getTime()});
     const bouton = el('button', { class: 'bouton-secondaire' }, 'Corriger dans « Suivre ou pas »');
     bouton.onclick = () => {
       arreter();
@@ -141,6 +174,12 @@ export function brancherEcran(copier) {
   }
 
   function identifier(sieges, signal) {
+    if (manuel.value.trim()) {
+      const noms = manuel.value.split(',').map(n=>n.trim());
+      const ok = noms.length===3 && new Set(noms).size===3 && noms.every(n=>n && n.length<=40);
+      infoProfils.textContent = ok ? 'Sièges confirmés · '+noms.join(' · ') : 'Indique trois pseudos distincts séparés par des virgules.';
+      return ok ? noms : null;
+    }
     const image = bandeaux(canvas, sieges);
     if (profil?.image !== image) {
       profil?.controle.abort();
@@ -177,14 +216,68 @@ export function brancherEcran(copier) {
     const analyse = { controles: [] };
     const brut = lirePokerMaster(ctx.getImageData(0, 0, canvas.width, canvas.height), analyse);
     if (!brut) {
-      if (!hybride || tableDetectee) throw Error('Table introuvable · Affiche ta main et le tapis entier de Poker Master');
+      if (tableDetectee) throw Error('Recherche des cartes en cours · Reprise automatique dès que la table est lisible');
+      if (!hybride) throw Error('Table introuvable · Affiche ta main et le tapis entier de Poker Master');
       if (++imagesSansTable > 2) generique(date, signal);
       return;
     }
     tableDetectee = true;
+    configurer('libre');
+    imagesSansTable = 0;
     lectureIA?.abort();
     lectureIA = null;
-    const s = lireEcran(brut);
+    if (brut.etat === 'terminee') {
+      const cle = JSON.stringify(brut);
+      if (affiche === cle) return;
+      effacer();
+      candidat = null;
+      affiche = cle;
+      bilan.noter({type:'fin',format:contexte,pot:brut.pot,main:brut.main,tableau:brut.tableau});
+      numero++;
+      chrono = chronometre();
+      mesures = {};
+      derniereVue = null;
+      $('ecran-rythme').textContent = '';
+      profil?.controle.abort();
+      profil = null;
+      infoProfils.textContent = '';
+      memoire.actualiser(null);
+      statut.textContent = 'Partage actif · Main terminée · Lecture automatique de la suivante';
+      sortie.replaceChildren(el('div', {class:'verdict'},
+        el('p', {class:'etiquette'}, 'Main terminée'),
+        el('h2', {}, brut.pot ? 'Pot final · ' + brut.pot + ' jetons' : 'Fin de la main'),
+        el('p', {class:'resume'}, cartesEnLigne((brut.main || []).map(lireCarte)),
+          brut.tableau ? ' sur ' : '', cartesEnLigne((brut.tableau || []).map(lireCarte))),
+        el('p', {class:'aide'}, 'Passe à la main suivante dans le jeu. Le partage reste actif.')));
+      return;
+    }
+    const rue = brut.main.join('') + '/' + brut.tableau.join('');
+    const {temps,tour,delai} = chrono(rue,analyse.sieges,date.getTime());
+    if (mesures.rue !== rue) mesures = {rue};
+    temps.forEach((ms,i)=>{mesures[i] = ms;});
+    const attente = brut.etat === 'attente';
+    const s = attente ? brut : lireEcran(brut);
+    if (attente) {
+      effacer();
+      statut.textContent = 'Partage actif · Table détectée · En attente de ton tour';
+    }
+    if (hybride) {
+      const noms = identifier(analyse.sieges,signal);
+      $('ecran-rythme').textContent = tour < 0 ? '' :
+        (noms?.[tour] || ['Gauche','Haut','Droite'][tour]) + ' réfléchit' +
+        (delai ? ' · '+(delai/1000).toFixed(1)+' s' : '');
+      brut.numero = numero;
+      brut.joueurs = noms ? analyse.sieges.map(({actif,action},i)=>({
+        pseudo:noms[i],actif,action:i===tour ? '?' : action,ms:mesures[i],delai:i===tour ? Math.floor(delai/1000)*1000 : 0
+      })) : [];
+      const vue = JSON.stringify([rue,brut.joueurs,contexte]);
+      if (vue !== derniereVue) {
+        memoire.actualiser(brut);
+        derniereVue = vue;
+        affiche = null;
+      }
+    }
+    if (attente) { candidat = null; return; }
     const cle = JSON.stringify(s);
     if (cle !== candidat) {
       effacer();
@@ -195,11 +288,6 @@ export function brancherEcran(copier) {
     if (affiche !== cle) {
       if (hybride && window.pokerDesktop) await verifierChiffres(analyse.controles, brut, segmenter);
       if (signal.aborted) return;
-      if (hybride) {
-        const noms = identifier(analyse.sieges, signal);
-        brut.joueurs = noms ? analyse.sieges.map(({actif,action},i)=>({pseudo:noms[i],actif,action})) : [];
-        memoire.actualiser(brut);
-      }
       afficher(s, date);
       affiche = cle;
       statut.textContent = (hybride && window.pokerDesktop ? 'Hybride · Python' : 'Poker Master') +
@@ -228,7 +316,7 @@ export function brancherEcran(copier) {
       statut.textContent = 'Ollama · Analyse générale en cours…';
       let observation;
       const s = await analyserImage(image.toDataURL('image/jpeg', 0.92).split(',')[1], attente,
-        x => { observation = x; });
+        x => { observation = x; if (!attente.aborted) configurer(x.format); });
       if (attente.aborted) return;
       effacer();
       const restant = 15000 - (Date.now() - date.getTime());
@@ -259,6 +347,8 @@ export function brancherEcran(copier) {
       if (signal.aborted) return;
       lectureIA?.abort();
       effacer();
+      chrono = chronometre();
+      $('ecran-rythme').textContent = '';
       candidat = null;
       statut.textContent = 'Partage actif · ' + e.message;
     } finally {
@@ -296,6 +386,12 @@ export function brancherEcran(copier) {
       flux.getVideoTracks()[0].onended = () => { if (!signal.aborted) arreter(); };
       statut.textContent = 'Partage actif · Initialisation…';
       tableDetectee = false;
+      bilan.commencer();
+      configurer('inconnu');
+      chrono = chronometre();
+      mesures = {};
+      derniereVue = null;
+      numero = Date.now();
       imagesSansTable = prochaineIA = 0;
       await video.play();
       lire(signal);
@@ -304,6 +400,9 @@ export function brancherEcran(copier) {
     }
   };
   fin.onclick = () => arreter();
+  format.onchange = () => { configurer(detecte); effacer(); };
+  rake.oninput = tapis.oninput = effacer;
+  manuel.oninput = () => { profil?.controle.abort(); profil = null; derniereVue = null; effacer(); };
   range.oninput = effacer;
   $('adapter').onchange = effacer;
   window.addEventListener('pagehide', () => arreter());

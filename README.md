@@ -46,6 +46,37 @@ Les scénarios à 12 % et 45 % servent à comparer les hypothèses de range.
 de plus de 15 s ne déclenchent aucun conseil. Vérifie les données ou utilise la
 saisie manuelle. Le calcul d’équité et l’entraînement fonctionnent sans modèle.
 
+### Lire le bilan après le partage
+
+Dans **Écran**, le bouton unique de fin de main de Poker Master retire le conseil.
+Le lecteur reste actif pour la distribution suivante. Le bilan conserve les
+30 dernières sessions sur cet appareil, avec 500 événements au maximum par
+session. **Exporter le rapport JSON** donne les cartes visibles, le pot, les
+choix proposés, les scénarios, les délais et les observations adverses.
+Les pseudonymes sont remplacés par des identifiants propres à chaque session.
+Les dates et les cartes restent présentes. Aucun rapport n’est envoyé automatiquement.
+Un conseil ne renseigne ni sur l’action réellement jouée ni sur le gain du joueur.
+
+Le format automatique traite Poker Master solo comme une table libre.
+Sur les autres interfaces, vérifie le format annoncé par le modèle.
+Les profils sont séparés par format. Le cash game accepte un rake sans
+plafond. En tournoi et en Twister, le calcul reste en jetons. La profondeur
+saisie sert à signaler les situations de tapis court. Les paliers de gains,
+les primes et l’ICM ne sont pas modélisés.
+
+Sur Poker Master, corrige au besoin les trois pseudos dans l’ordre gauche,
+haut, droite. Le chronomètre exige un changement de siège surligné puis
+une action lisible sur la même rue. Une interruption de plus de 850 ms
+annule la mesure. Chaque profil conserve les 300 dernières actions retenues,
+au maximum une par rue et par main. Un worker estime les fréquences de
+retrait, de parole ou suivi, et d’agression avec un lissage de Laplace.
+Il faut 12 observations sur la rue pour afficher une tendance. Si 12 délais
+atteignent la durée en cours, la fréquence est conditionnée sur ce groupe.
+Le score rétrospectif utilise uniquement les observations antérieures à
+chaque essai. Ces fréquences décrivent des actions visibles et ne donnent
+pas la probabilité de bluff. Seule l’adaptation préflop après 20 observations
+modifie les ranges du calcul d’équité.
+
 ## Ce que ça fait
 
 | Outil | Question | Comment |

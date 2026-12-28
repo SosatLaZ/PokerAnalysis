@@ -357,7 +357,7 @@ header.entete > div { width: 100%; }
 #vue-ecran .groupe > p { margin: 0; }
 #vue-ecran details { background: var(--tapis-doux); padding: 12px; border-radius: 10px; }
 #vue-ecran a, #vue-ecran summary { color: var(--tapis); }
-#ecran-resultat:empty + .apercu { display: grid; }
+#ecran-resultat:empty ~ .apercu { display: grid; }
 .apercu { display: none; text-align: center; justify-items: center; gap: 16px; padding: 28px 0; }
 .apercu strong { font: 700 1.4rem var(--police-titre); }
 .apercu p { max-width: 34ch; }
@@ -442,7 +442,33 @@ header.entete > div { width: 100%; }
         </div>
         <p class="aide" id="ecran-statut" role="status">En attente du partage.</p>
         <p class="aide" id="ecran-profils" role="status"></p>
+        <p class="aide" id="ecran-rythme"></p>
       </div>
+      <div class="ligne">
+        <label class="champ">Format · Hold’em NL
+          <select id="format-jeu">
+            <option value="auto">Automatique</option>
+            <option value="libre">Table libre</option>
+            <option value="cash">Cash game</option>
+            <option value="tournoi">Tournoi</option>
+            <option value="twister">Twister / Spin</option>
+          </select>
+        </label>
+        <label class="champ" id="frais-jeu" hidden>Rake estimé (% du pot)
+          <input type="number" min="0" max="20" step="0.1" value="0" id="rake-jeu">
+        </label>
+        <label class="champ" id="profondeur-jeu" hidden>Tapis effectif (BB)
+          <input type="number" min="0" step="0.1" placeholder="Facultatif" id="tapis-jeu">
+        </label>
+      </div>
+      <p class="aide" id="format-info"></p>
+      <details>
+        <summary>Poker Master · Confirmer les trois pseudos</summary>
+        <label class="champ">Gauche, haut, droite
+          <input id="sieges-manuels" placeholder="Ada, Farid, Elena" autocomplete="off">
+        </label>
+        <p class="aide">Facultatif. Vide ce champ si les sièges changent pour réactiver Ollama.</p>
+      </details>
       <label class="champ">Range supposée pour chaque adversaire
         <input id="ecran-range" type="text" value="25%" spellcheck="false">
       </label>
@@ -458,12 +484,23 @@ header.entete > div { width: 100%; }
     </div>
     <div class="panneau conseil">
       <div id="ecran-resultat" aria-live="polite"></div>
+      <div id="tendances"></div>
       <div class="apercu">
         <div class="dos-demo" aria-hidden="true"><span></span><span></span></div>
         <strong>En attente d’une décision</strong>
         <p class="aide">À ton tour, retrouve ici tes cartes, le tableau, ton équité et le détail du calcul.</p>
         <button class="bouton-secondaire" id="ecran-demo">Essayer une main d’exemple</button>
       </div>
+    </div>
+    <div class="panneau">
+      <p class="etiquette">Bilan de lecture · Sur cet appareil</p>
+      <div class="ligne">
+        <select id="sessions-vision" aria-label="Session à consulter"></select>
+        <button class="bouton-secondaire" id="export-vision">Exporter le rapport JSON</button>
+        <button class="bouton-secondaire" id="effacer-vision">Supprimer cette session</button>
+      </div>
+      <div id="bilan-vision"></div>
+      <p class="aide">30 dernières sessions, jusqu’à 500 événements par session. Sans capture ni pseudo. Les conseils ne prouvent pas les actions jouées.</p>
     </div>
     <div class="panneau">
       <p class="etiquette">Mémoire des adversaires · <span id="nb-profils">0</span></p>
