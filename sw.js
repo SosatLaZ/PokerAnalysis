@@ -6,6 +6,7 @@ const fichiers = [
   './web/app.js',
   './web/ecran.js',
   './web/poker-master.js',
+  './web/hybride.js',
   './web/entrainement.js',
   './web/installation.js',
   './web/memoire.js',

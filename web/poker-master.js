@@ -281,7 +281,7 @@ function nombre(m, zone = bandes(m)) {
   return Number(chiffres.map((f) => reconnaitre(f, '0123456789', 0.28)).join(''));
 }
 
-function texteBouton(im, c) {
+function texteBouton(im, c, seuil = 0.45) {
   return contraste(
     im,
     c.x - c.w * 0.44,
@@ -289,9 +289,55 @@ function texteBouton(im, c) {
     c.w * 0.88,
     c.h * 0.68,
     pixel(im, c.x - c.w * 0.39, c.y),
+    seuil,
   );
 }
-function lirePot(im, x, y, k, tapis) {
+
+function montantStable(masques, debut, champ, controles) {
+  const votes = new Map();
+  for (const m of masques) {
+    try {
+      const valeur = nombre(
+        m,
+        bandes(m).filter(([l]) => l >= debut),
+      );
+      if (valeur > 0) votes.set(valeur, (votes.get(valeur) || 0) + 1);
+    } catch {
+      /* Un seuil peut rapprocher ou séparer deux caractères. */
+    }
+  }
+  const classement = [...votes].sort((a, b) => b[1] - a[1]);
+  if (!classement.length || classement[0][1] === classement[1]?.[1]) throw Error('Montant incertain');
+  if (controles) controles.push({ champ, masques, debut });
+  return classement[0][0];
+}
+
+export async function verifierChiffres(controles, brut, segmenter) {
+  for (const { champ, masques, debut } of controles) {
+    const masks = masques.map((m) =>
+      Array.from({ length: m.h }, (_, j) => m.a.subarray(j * m.w + debut, (j + 1) * m.w).join('')),
+    );
+    const resultat = await segmenter(masks);
+    if (!resultat?.count) throw Error('Contrôle Python indisponible');
+    let confirmations = 0;
+    for (const [i, zones] of resultat.cuts.entries()) {
+      if (zones.length !== resultat.count) continue;
+      let n;
+      try {
+        n = nombre(
+          masques[i],
+          zones.map(([l, r]) => [l + debut, r + debut]),
+        );
+      } catch {
+        continue;
+      }
+      if (n === brut[champ]) confirmations++;
+    }
+    if (confirmations < 2) throw Error('Montant non confirmé · Agrandis la table');
+  }
+}
+
+function lirePot(im, x, y, k, tapis, controles) {
   const m = contraste(im, x - 80 * k, y - 142 * k, 160 * k, 29 * k, tapis);
   const colonnes = bandes(m);
   // Le mot « Pot » précède les chiffres. Sa couleur peut être identique.
@@ -299,15 +345,14 @@ function lirePot(im, x, y, k, tapis) {
     ([l], i) => i > 0 && l - colonnes[i - 1][1] >= 2 * k && l - colonnes[0][0] >= 19 * k,
   );
   if (coupure < 0 || colonnes[coupure][0] - colonnes[0][0] > 32 * k) throw Error('Libellé du pot illisible');
-  const chiffres = contraste(im, x - 80 * k, y - 142 * k, 160 * k, 29 * k, tapis, 0.64);
   const limite = colonnes[coupure][0] - 1;
-  return nombre(
-    chiffres,
-    bandes(chiffres).filter(([l]) => l >= limite),
+  const masques = [0.56, 0.6, 0.64, 0.68, 0.72].map((t) =>
+    contraste(im, x - 80 * k, y - 142 * k, 160 * k, 29 * k, tapis, t),
   );
+  return montantStable(masques, limite, 'pot', controles);
 }
 
-export function lirePokerMaster(im) {
+export function lirePokerMaster(im, analyse) {
   const rects = objets(im);
   const faces = rects.filter((c) => c.type === 1 && c.w > 26 && Math.abs(c.w / c.h - 0.71) < 0.075);
   const paires = [];
@@ -376,10 +421,13 @@ export function lirePokerMaster(im) {
     [0, -387],
     [387, -191],
   ];
+  const sieges = [];
   for (const [dx, dy] of places) {
     const sx = x + dx * k,
       sy = y + dy * k;
     const fond = pixel(im, sx - 62 * k, sy);
+    const siegeInfo = { x: sx, y: sy, k, actif: false, action: 'fold' };
+    sieges.push(siegeInfo);
     const dos = [-24, 24].map((offset) => {
       const zone = extraire(
         im,
@@ -393,6 +441,15 @@ export function lirePokerMaster(im) {
     });
     if (dos.every((d) => d > 0.86) && distance(fond, pixel(im, sx + 62 * k, sy)) < 18) {
       adversaires++;
+      siegeInfo.actif = true;
+      siegeInfo.action = '?';
+      const libelle = contraste(im, sx - 56 * k, sy + 52 * k, 112 * k, 21 * k, fond);
+      try {
+        const mot = reconnaitre(forme(libelle), ['Mise', 'Parole', 'Suit', 'Relance', 'Tapis'], 0.29);
+        siegeInfo.action = { Mise: 'bet', Parole: 'check', Suit: 'call', Relance: 'raise', Tapis: 'allin' }[mot];
+      } catch {
+        /* Aucune action lisible. */
+      }
       continue;
     }
     if (dos.some((d) => d > 0.1)) throw Error('Cartes adverses masquées');
@@ -412,7 +469,8 @@ export function lirePokerMaster(im) {
   }
   const main = [carteSurImage(im, a), carteSurImage(im, b)];
   const tableau = cartes.map((c) => carteSurImage(im, c));
-  const pot = lirePot(im, x, y, k, tapis);
+  if (analyse) analyse.sieges = sieges;
+  const pot = lirePot(im, x, y, k, tapis, analyse?.controles);
   const f = forme(texte);
   let actions, aSuivre;
   if (f && f.ratio < 5.3 && reconnaitre(f, ['Parole', 'Suivre', 'Miser', 'Relancer'], 0.35) === 'Parole') {
@@ -428,7 +486,8 @@ export function lirePokerMaster(im) {
         'Suivre'
     )
       throw Error('Action illisible');
-    aSuivre = nombre(texte, zones.slice(debut));
+    const masques = [0.45, 0.5, 0.55, 0.6, 0.65, 0.7].map((t) => texteBouton(im, bouton, t));
+    aSuivre = montantStable(masques, zones[debut][0] - 1, 'aSuivre', analyse?.controles);
     actions = ['fold', 'call'];
   }
   // Un montant présélectionné n’est jamais le prix à payer.

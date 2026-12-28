@@ -23,11 +23,20 @@ Chrome ni serveur Node. Les profils et historiques Windows sont séparés de
 ceux du navigateur. La désinstallation depuis les paramètres Windows conserve
 les données locales, Ollama et les modèles.
 
-**Poker Master solo à quatre sièges.** Dans Écran, laisse le mode rapide sélectionné.
+**Épingler** garde la fenêtre Windows au premier plan jusqu’au prochain clic ou à la fermeture.
+
+**Poker Master solo à quatre sièges.** Le mode expérimental hybride est sélectionné
+par défaut sous Windows. Il compare plusieurs seuils de contraste. Un interpréteur
+Python embarqué vérifie la séparation des chiffres du pot et du bouton Suivre.
+Installer.cmd le télécharge et vérifie son empreinte. Il n’ouvre aucun port et
+reçoit uniquement des masques binaires des chiffres. Ollama lit les pseudos
+en arrière-plan lorsque la table est reconnue. Si la disposition est inconnue,
+le mode expérimental peut transmettre toute la surface partagée à Ollama local.
+
+Le mode rapide reste disponible pour désactiver la lecture des pseudos et Ollama.
 Partage la fenêtre ou l’écran entier. Garde visibles le tapis, les trois sièges
 adverses, les cartes blanches (au moins 56 pixels de large) et les boutons.
-Deux images concordantes sont nécessaires. La forme du symbole distingue les quatre familles, même si les teintes changent. La lecture reste locale et n’utilise
-pas Ollama. Elle ne lit pas les pseudos. Elle suppose une seule table, des jetons
+Deux images concordantes sont nécessaires. La forme du symbole distingue les quatre familles, même si les teintes changent. La lecture suppose une seule table, des jetons
 entiers et la disposition de bureau. Un changement de thème, de zoom ou de
 disposition peut empêcher la lecture ou provoquer une erreur. Vérifie le résumé.
 Les scénarios à 12 % et 45 % servent à comparer les hypothèses de range.

@@ -344,6 +344,9 @@ nav.onglets { flex-wrap: wrap; }
 .marque, .profil { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .marque img { border-radius: 12px; }
 .marque button { margin-left: auto; }
+#epingler { display: inline-flex; gap: 8px; align-items: center; }
+#epingler[aria-pressed="true"] { background: var(--tapis); color: var(--surface); }
+#epingler[aria-pressed="false"] svg { transform: rotate(35deg); }
 #installation { padding: 12px; background: var(--tapis-doux); border-radius: 10px; }
 #profils { max-height: 340px; overflow: auto; }
 .profil { justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--trait); overflow-wrap: anywhere; }
@@ -374,6 +377,12 @@ header.entete > div { width: 100%; }
         <img src="web/icon-192.png" width="48" height="48" alt="">
         <h1>Poker Analysis</h1>
         <button class="bouton" id="installer">Installer l’application</button>
+        <button type="button" class="bouton-secondaire" id="epingler" aria-pressed="false" hidden title="Garder la fenêtre au-dessus des autres">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M7 3h10M9 3v6l-4 5v1h14v-1l-4-5V3M12 15v7"/>
+          </svg>
+          <span>Épingler</span>
+        </button>
       </div>
       <p id="installation" hidden>Dans Chrome ou Edge, ouvre le menu ⋮ ou … et choisis l’option d’installation de cette page comme application. Si elle est déjà installée, ouvre-la depuis tes applications.</p>
       <p class="sous-titre">Hold'em No Limit : ton équité contre la range adverse, la cote du pot, et le verdict. Les montants sont dans l'unité que tu veux, euros, jetons ou grosses blindes.</p>
@@ -423,7 +432,7 @@ header.entete > div { width: 100%; }
         <label class="champ">Mode de lecture
           <select id="ecran-mode">
             <option value="rapide">Poker Master solo · Lecture rapide</option>
-            <option value="ia">Autre interface · Ollama expérimental</option>
+            <option value="ia">Expérimental · Vision hybride + Ollama</option>
           </select>
         </label>
         <p class="aide" id="ecran-guide">Affiche les quatre sièges et les boutons de Poker Master. Les symboles sont reconnus par leur forme, même avec quatre couleurs. La lecture reste locale, sans Ollama. Les pseudos ne sont pas lus dans ce mode.</p>
@@ -432,6 +441,7 @@ header.entete > div { width: 100%; }
           <button class="bouton-secondaire" id="ecran-fin" hidden>Arrêter le partage</button>
         </div>
         <p class="aide" id="ecran-statut" role="status">En attente du partage.</p>
+        <p class="aide" id="ecran-profils" role="status"></p>
       </div>
       <label class="champ">Range supposée pour chaque adversaire
         <input id="ecran-range" type="text" value="25%" spellcheck="false">

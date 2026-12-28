@@ -93,6 +93,9 @@ export function conseillerEcran(s, range, ranges = []) {
   if (variantes.some(v => v.action !== d.action))
     d.raisons.push('Le choix change selon les mains adverses supposées. Vérifie la range avant de trancher.');
   const lecture = s.tableau.length ? lireMain(s.main, s.tableau) : null;
+  if (s.tableau.length === 5 && s.aSuivre > 0 && s.adversaires === 1) {
+    d.raisons.push(`À la rivière, si tu ne bats que les bluffs et sans partage, il faut plus de ${pct(d.equiteRequise)} de bluffs dans les mises adverses pour suivre. La range de départ peut surestimer cette fréquence.`);
+  }
   if (lecture) {
     d.raisons.unshift(lecture.description + ' · Tableau ' + lecture.texture.description + '.');
     const rangs = s.main.map(rangDe);

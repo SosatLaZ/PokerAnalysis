@@ -135,3 +135,19 @@ test('la lecture rapide ignore les images vides ou sans table', async () => {
     assert.equal(lirePokerMaster({width:1280,height:720,data}), null);
   }
 });
+
+test('rivière · suivi de 31 dans 91 contre un seul adversaire', () => {
+  const s = lireEcran({
+    etat: 'decision', main:['3d','9c'], tableau:['7d','Qh','3s','5h','2c'],
+    pot:91, aSuivre:31, adversaires:1, unite:'jetons', actions:['fold','call'],
+  });
+  const d = conseillerEcran(s, '25%');
+  assert.equal(d.equiteRequise, 31/122);
+  assert.match(d.raisons.join(' '), /bluffs/);
+});
+
+test('la vérification Python exige plusieurs lectures du même montant', async () => {
+  const { verifierChiffres } = await import('../web/poker-master.js');
+  const controle = [{ champ:'pot', masques:[], debut:0 }];
+  await assert.rejects(verifierChiffres(controle, {pot:91}, async () => ({count:2,cuts:[]})), /non confirmé/);
+});
