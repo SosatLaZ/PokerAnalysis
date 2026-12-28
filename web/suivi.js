@@ -75,6 +75,7 @@ function stockageNavigateur() {
 }
 
 async function choisirStockage() {
+  if (window.pokerDesktop) return stockageNavigateur();
   try {
     const r = await fetch('api/mains');
     if (r.ok && (r.headers.get('content-type') ?? '').includes('json')) return stockageServeur();

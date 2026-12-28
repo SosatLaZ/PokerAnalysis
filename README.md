@@ -4,7 +4,25 @@ Savoir si un coup se joue, au Texas Hold'em No Limit : ton **équité** contre l
 range adverse, la **cote du pot**, et le **verdict** (suivre, se coucher, tapis).
 Puis, après la session, **détecter** où part l'argent dans ton historique de mains.
 
-JavaScript natif, zéro dépendance, Node 18 ou plus récent.
+## Installer l’application Windows x64
+
+Clone ce dépôt avec Git, puis double-clique sur **Installer.cmd** à la racine.
+Pour mettre à jour, ferme Poker Analysis, exécute `git pull` et relance le même fichier.
+Windows doit disposer de WinGet et de .NET Framework 4.8. L’installation récupère
+PowerShell 7 et WebView2 si nécessaire, vérifie le SDK WebView2 de Microsoft,
+compile PokerAnalysis.exe et teste une main avant de créer les raccourcis.
+Elle réutilise Ollama ou lance son installation via WinGet et télécharge
+Qwen3-VL 2B Instruct si absent. Prévois plusieurs Go et une connexion Internet.
+
+L’application Windows embarque l’interface dans WebView2 et fonctionne sans
+Chrome ni serveur Node. Les profils et historiques Windows sont séparés de
+ceux du navigateur. La désinstallation depuis les paramètres Windows conserve
+les données locales, Ollama et les modèles.
+
+**Vision expérimentale.** Sur une GTX 1650 de 4 Go, une capture de test a pris
+41 s au démarrage et le modèle a mal identifié les cartes et le tour. Les lectures
+de plus de 15 s ne déclenchent aucun conseil. Vérifie les données ou utilise la
+saisie manuelle. Le calcul d’équité et l’entraînement fonctionnent sans modèle.
 
 ## Ce que ça fait
 
@@ -31,7 +49,7 @@ node bin/poker.js aide   # la ligne de commande
 montant change. Les modules ES ne se chargent pas en ouvrant `index.html`
 directement depuis le disque : passe par le serveur.
 
-### Installer Poker Analysis et lire une table
+### Version web et lecture de table
 
 Lance `npm run web`, ouvre [Écran](http://localhost:8080/#ecran) dans Chrome ou Edge
 et clique sur **Installer l’application**. Après le premier chargement, l’interface
@@ -40,7 +58,7 @@ accéder aux historiques du dossier data/. Hors connexion, Suivi utilise une bas
 distincte dans le navigateur. Garde le même navigateur, le même hôte et le même port.
 
 1. Installe [Ollama](https://ollama.com/download), lance-le et exécute
-   `ollama pull qwen3-vl:4b`. Le modèle nécessite plusieurs Go. Aucune clé API.
+   `ollama pull qwen3-vl:2b-instruct`. Le modèle nécessite plusieurs Go. Aucune clé API.
 2. Clique sur **Partager mon écran**, choisis l’écran entier ou une fenêtre et
    laisse une seule table visible. Masque les informations privées. Utilise cette
    fonction uniquement pour l’entraînement ou si le règlement le permet.

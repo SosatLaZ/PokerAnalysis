@@ -4,7 +4,7 @@ import { pct, signe } from '../src/moteur/format.js';
 import { consigne, formatEcran, lireEcran, conseillerEcran } from '../src/analyse/ecran.js';
 
 const api = 'http://127.0.0.1:11434/api/';
-const model = 'qwen3-vl:4b';
+const model = 'qwen3-vl:2b-instruct';
 
 async function requete(route, signal, body) {
   const options = body ? {
@@ -18,11 +18,11 @@ async function requete(route, signal, body) {
 
 export async function analyserImage(image, signal, observer) {
   const r = await requete('chat', signal, {
-    model, stream: false, format: formatEcran, options: { temperature: 0 },
+    model, stream: false, format: formatEcran, options: { temperature: 0, num_ctx: 2048, num_predict: 384 },
     messages: [{ role: 'user', content: consigne, images: [image] }],
   });
   const x = JSON.parse(r.message.content);
-  if (x?.etat === 'attente') observer?.(x);
+  if (x?.etat === 'attente' && !x.actions?.includes('call') && !x.actions?.includes('check')) observer?.(x);
   const s = lireEcran(x);
   observer?.(x);
   return s;
@@ -86,7 +86,7 @@ export function brancherEcran(copier) {
     try {
       if (video.readyState < 2 || video.srcObject.getVideoTracks()[0].muted)
         throw new Error('En attente d’une image…');
-      const facteur = Math.min(1, 1920 / video.videoWidth, 1200 / video.videoHeight);
+      const facteur = Math.min(1, 1280 / video.videoWidth, 800 / video.videoHeight);
       canvas.width = Math.round(video.videoWidth * facteur);
       canvas.height = Math.round(video.videoHeight * facteur);
       canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);

@@ -6,7 +6,7 @@ function installee() {
   bouton.hidden = true;
   $('installation').hidden = true;
 }
-if (matchMedia('(display-mode: standalone)').matches) installee();
+if (window.pokerDesktop || matchMedia('(display-mode: standalone)').matches) installee();
 window.addEventListener('appinstalled', installee);
 window.addEventListener('beforeinstallprompt', e => {
   e.preventDefault();
@@ -23,7 +23,7 @@ bouton.onclick = async () => {
   await demande.prompt();
   if ((await demande.userChoice).outcome === 'accepted') installee();
 };
-if ('serviceWorker' in navigator) {
+if (!window.pokerDesktop && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => {
     $('installation').textContent = 'Installation indisponible. Relance le serveur local et recharge cette page.';
   });

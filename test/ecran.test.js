@@ -47,6 +47,7 @@ test('une image envoyée uniquement au modèle local, sans redirection', async t
     assert.equal(opts.signal, signal);
     const corps = JSON.parse(opts.body);
     assert.deepEqual(corps.messages[0].images, ['image']);
+    assert.equal(corps.model, 'qwen3-vl:2b-instruct');
     assert.equal(corps.format.type, 'object');
     return Response.json({ message: { content: JSON.stringify(table) } });
   });
