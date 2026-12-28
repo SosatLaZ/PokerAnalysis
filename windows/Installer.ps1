@@ -69,13 +69,25 @@ if (!(Test-Path $ollama)) {
     $existing = Get-Command ollama.exe -ErrorAction SilentlyContinue
     if ($existing) { $ollama = $existing.Source } else { Installer-Paquet Ollama.Ollama }
 }
+$env:OLLAMA_HOST = '127.0.0.1:11434'
+$api = 'http://127.0.0.1:11434/api'
+$modele = 'qwen3-vl:2b-instruct'
 if (!(Get-Process ollama -ErrorAction SilentlyContinue)) {
     Start-Process $ollama -ArgumentList 'serve' -WindowStyle Hidden
-    Start-Sleep 4
 }
-if (!((& $ollama list) -match '^qwen3-vl:2b-instruct\s')) {
-    & $ollama pull qwen3-vl:2b-instruct
+for ($i = 0; $i -lt 15; $i++) {
+    try {
+        $liste = Invoke-RestMethod "$api/tags" -TimeoutSec 2 -MaximumRedirection 0
+        break
+    } catch { Start-Sleep 1 }
+}
+if (!$liste) { throw 'Ollama local indisponible. Relancez Installer.cmd apres le demarrage du service.' }
+if ($modele -notin $liste.models.name) {
+    & $ollama pull $modele
     if ($LASTEXITCODE -ne 0) { throw 'Modele absent. Relancez Installer.cmd pour reprendre.' }
 }
+$fiche = Invoke-RestMethod "$api/show" -Method Post -ContentType 'application/json' -MaximumRedirection 0 -TimeoutSec 15 -Body (@{model=$modele} | ConvertTo-Json)
+if ('vision' -notin $fiche.capabilities) { throw 'Vision indisponible. Mettez Ollama a jour.' }
+Write-Host "Modele verifie : $modele (vision)"
 Write-Host 'Poker Analysis est installe sur le Bureau.'
 if (!$SansOuverture) { Start-Process "$dest\PokerAnalysis.exe" -WindowStyle Normal }

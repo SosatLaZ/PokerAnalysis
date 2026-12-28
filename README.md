@@ -14,6 +14,10 @@ compile PokerAnalysis.exe et teste une main avant de créer les raccourcis.
 Elle réutilise Ollama ou lance son installation via WinGet et télécharge
 Qwen3-VL 2B Instruct si absent. Prévois plusieurs Go et une connexion Internet.
 
+Dans **Écran → Modèle de vision local**, le bouton de vérification installe
+`qwen3-vl:2b-instruct` si nécessaire et vérifie que le modèle accepte des images.
+La variante standard `qwen3-vl:2b` est distincte et reste intacte.
+
 L’application Windows embarque l’interface dans WebView2 et fonctionne sans
 Chrome ni serveur Node. Les profils et historiques Windows sont séparés de
 ceux du navigateur. La désinstallation depuis les paramètres Windows conserve

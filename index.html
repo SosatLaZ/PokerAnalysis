@@ -431,7 +431,11 @@ header.entete > div { width: 100%; }
         <input id="ecran-range" type="text" value="25%" spellcheck="false">
       </label>
       <details open>
-        <summary>Configuration locale</summary>
+        <summary>Modèle de vision local</summary>
+        <div class="groupe">
+          <p class="aide" role="status" id="modele-etat">Qwen3-VL 2B Instruct · 1,9 Go</p>
+          <button type="button" class="bouton-secondaire" id="modele-installer">Vérifier et installer le modèle si nécessaire</button>
+        </div>
         <p class="aide">Sur Windows, Installer.cmd configure la vision. Pour une installation manuelle, installe <a href="https://ollama.com/download" target="_blank" rel="noreferrer">Ollama</a>, lance-le puis exécute <code>ollama pull qwen3-vl:2b-instruct</code> dans un terminal.</p>
       </details>
       <p class="aide">Pour l’entraînement et les parties où l’assistance est autorisée. Le conseil compare suivre et se coucher, ou checker et miser pour la valeur. Il ignore les relances, les futures mises et le rake. La lecture peut confondre les cartes et le tour de jeu. Vérifie chaque donnée. Les images de plus de 15 secondes sont écartées.</p>
