@@ -65,6 +65,8 @@ async function api(req, res) {
 }
 const port = Number(process.argv[2] ?? process.env.PORT ?? 8080);
 const TYPES = {
+  '.webmanifest': 'application/manifest+json',
+  '.png': 'image/png',
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
@@ -79,8 +81,6 @@ const ENVELOPPE_DEBUT = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>[hidden]{display:none!important} body{margin:0} img{max-width:100%}</style>
-</head>
-<body>
 `;
 const ENVELOPPE_FIN = '\n</body>\n</html>\n';
 

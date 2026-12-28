@@ -1,4 +1,7 @@
-<title>Table de décision poker</title>
+<title>Poker Analysis</title>
+<link rel="manifest" href="app.webmanifest">
+<link rel="icon" href="web/icon-192.png">
+<meta name="theme-color" content="#125744">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -333,16 +336,47 @@ footer.pied p { margin: 0 0 6px; }
 @media (prefers-reduced-motion: reduce) {
   .jauge .rempli, .jauge .repere { transition: none; }
 }
+nav.onglets { flex-wrap: wrap; }
+.marque, .profil { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.marque img { border-radius: 12px; }
+.marque button { margin-left: auto; }
+#installation { padding: 12px; background: var(--tapis-doux); border-radius: 10px; }
+#profils { max-height: 340px; overflow: auto; }
+.profil { justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--trait); overflow-wrap: anywhere; }
+#vue-ecran .panneau:last-child { grid-column: 1 / -1; }
+#ecran-statut { color: var(--tapis); font-weight: 600; }
+header.entete > div { width: 100%; }
+.sous-titre { max-width: none; }
+#vue-ecran .groupe > p { margin: 0; }
+#vue-ecran details { background: var(--tapis-doux); padding: 12px; border-radius: 10px; }
+#vue-ecran a, #vue-ecran summary { color: var(--tapis); }
+#ecran-resultat:empty + .apercu { display: grid; }
+.apercu { display: none; text-align: center; justify-items: center; gap: 16px; padding: 28px 0; }
+.apercu strong { font: 700 1.4rem var(--police-titre); }
+.apercu p { max-width: 34ch; }
+.dos-demo { display: flex; padding: 10px; }
+.dos-demo span { width: 66px; height: 94px; border-radius: 9px; border: 4px solid white; box-shadow: 0 3px 12px #0123; background: repeating-linear-gradient(45deg,#156151 0 3px,#227863 3px 6px); transform: rotate(-12deg); }
+.dos-demo span + span { margin-left: -22px; transform: rotate(12deg); }
+#ecran-resultat:not(:empty) { display: grid; gap: 16px; }
+#ecran-resultat:empty { display: none; }
+#vue-ecran .conseil { border-top: 4px solid var(--tapis); align-self: stretch; align-content: center; }
+#memoire-info:empty, #profils:empty { display: none; }
 </style>
 
 <div class="page">
   <header class="entete">
     <div>
-      <h1>Table de décision</h1>
+      <div class="marque">
+        <img src="web/icon-192.png" width="48" height="48" alt="">
+        <h1>Poker Analysis</h1>
+        <button class="bouton" id="installer">Installer l’application</button>
+      </div>
+      <p id="installation" hidden>Dans Chrome ou Edge, ouvre le menu ⋮ ou … et choisis l’option d’installation de cette page comme application. Si elle est déjà installée, ouvre-la depuis tes applications.</p>
       <p class="sous-titre">Hold'em No Limit : ton équité contre la range adverse, la cote du pot, et le verdict. Les montants sont dans l'unité que tu veux, euros, jetons ou grosses blindes.</p>
     </div>
     <nav class="onglets" aria-label="Outils">
       <a href="#entrainement" data-vue="entrainement">Entraînement</a>
+      <a href='#ecran' data-vue='ecran'>Écran</a>
       <a href="#decision" data-vue="decision">Suivre ou pas</a>
       <a href="#tapis" data-vue="tapis">Tapis ou pas</a>
       <a href="#session" data-vue="session">Analyse de session</a>
@@ -378,6 +412,47 @@ footer.pied p { margin: 0 0 6px; }
     </div>
   </section>
 
+  <section class="vue" id="vue-ecran" aria-label="Lecture de l’écran" hidden>
+    <div class="panneau">
+      <div class="groupe">
+        <p class="etiquette">Lecture en continu · Hold’em</p>
+        <p>Choisis « Écran entier » et laisse une seule table visible. Le modèle local reçoit tout ce qui apparaît sur la surface partagée, sans son. Aucune capture enregistrée par l’application.</p>
+        <div class="ligne">
+          <button class="bouton" id="ecran-debut">Partager mon écran</button>
+          <button class="bouton-secondaire" id="ecran-fin" hidden>Arrêter le partage</button>
+        </div>
+        <p class="aide" id="ecran-statut" role="status">En attente du partage.</p>
+      </div>
+      <label class="champ">Range supposée pour chaque adversaire
+        <input id="ecran-range" type="text" value="25%" spellcheck="false">
+      </label>
+      <details open>
+        <summary>Configuration locale</summary>
+        <p class="aide">Installe <a href="https://ollama.com/download" target="_blank" rel="noreferrer">Ollama</a>, lance-le puis exécute <code>ollama pull qwen3-vl:4b</code> dans un terminal. Utilise Chrome ou Edge sur localhost.</p>
+      </details>
+      <p class="aide">Pour l’entraînement et les parties où l’assistance est autorisée. Le conseil compare suivre et se coucher, ou checker et miser pour la valeur. Il ignore les relances, les futures mises et le rake. La lecture peut être erronée ou décalée.</p>
+    </div>
+    <div class="panneau conseil">
+      <div id="ecran-resultat" aria-live="polite"></div>
+      <div class="apercu">
+        <div class="dos-demo" aria-hidden="true"><span></span><span></span></div>
+        <strong>En attente d’une décision</strong>
+        <p class="aide">À ton tour, retrouve ici tes cartes, le tableau, ton équité et le détail du calcul.</p>
+        <button class="bouton-secondaire" id="ecran-demo">Essayer une main d’exemple</button>
+      </div>
+    </div>
+    <div class="panneau">
+      <p class="etiquette">Mémoire des adversaires · <span id="nb-profils">0</span></p>
+      <label><input type="checkbox" id="adapter" checked> Adapter la range de chaque adversaire reconnu</label>
+      <p class="aide">Une action visible par joueur et par rue. Après 20 folds, calls ou relances préflop observés, la range en % peut varier de 10 points au maximum. Les observations sont partielles. Les pseudos identiques sont regroupés sur cet appareil.</p>
+      <div class="ligne">
+        <label class="champ">Rechercher un pseudo<input type="text" id="pseudo" autocomplete="off"></label>
+        <button class="bouton-secondaire" id="oublier-tout">Effacer les profils</button>
+      </div>
+      <p class="erreur" id="memoire-info"></p>
+      <div id="profils"></div>
+    </div>
+  </section>
   <!-- Suivre ou pas -->
   <section class="vue" id="vue-decision" aria-label="Suivre ou se coucher" hidden>
     <div class="panneau">

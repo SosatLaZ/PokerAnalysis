@@ -1,0 +1,15 @@
+{
+  "name": "Poker Analysis",
+  "short_name": "Poker Analysis",
+  "lang": "fr",
+  "id": "./",
+  "start_url": "./#ecran",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#102c29",
+  "theme_color": "#125744",
+  "icons": [
+    { "src": "web/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "web/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
