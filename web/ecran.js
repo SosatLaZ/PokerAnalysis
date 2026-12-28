@@ -280,7 +280,7 @@ export function brancherEcran() {
       }
       meta.lectureMs=Date.now()-date.getTime();
       const c=s.contexteTwister;
-      qualite.textContent = [meta.largeur+' × '+meta.hauteur,meta.lectureMs+' ms',c.position,
+      qualite.textContent = [meta.largeur+' × '+meta.hauteur,meta.lectureMs+' ms',suivi.reprise?'Montants relus par zone':'',c.position,
         c.bb ? 'Blindes '+c.pb+'/'+c.bb : '', c.stack ? 'Effectif '+c.stack : ''].filter(Boolean).join(' · ');
       if (suivi.absence && performance.now()-suivi.absence>3000 && s.tableau.length===0 && suivi.main) {
         suivi.main=null;

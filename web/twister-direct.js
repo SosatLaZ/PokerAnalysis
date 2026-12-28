@@ -2,6 +2,7 @@ import { objets, carteSurImage } from './poker-master.js';
 import { lireEcran } from '../src/analyse/ecran.js';
 import { conseilTwister } from '../src/analyse/twister.js';
 import { repererEventails, lireEventail } from './eventail.js';
+import { apprendreDisposition, creerCalibrage, relireMontants, zonesDeReprise } from './calibrage.js';
 
 let id = 0;
 export function reconnaitreTexte(ocr, signal) {
@@ -166,24 +167,75 @@ function lignesTexte(mots) {
   }));
 }
 
-// Certains boutons portent un montant sur une deuxième ligne. Ne jamais
-// prendre celui du bouton voisin, d'un curseur ou d'un autre siège.
-function montantAligne(lignes, nom, motif, echelle) {
+const milieuX = (m) => m.x + m.w / 2;
+const milieuY = (m) => m.y + m.h / 2;
+
+// Certains boutons portent un montant sur une deuxième ligne. Conserver
+// le rectangle du libellé et du montant pour comparer les centres des boutons.
+function montantAligne(lignes, nom, motif, echelle, reperes) {
   const ligne = lignes.filter((l) => motif.test(l.t));
   if (!ligne.length) return undefined;
   if (ligne.length !== 1) throw Error('Plusieurs montants possibles · ' + nom);
   const l = ligne[0];
   const idx = l.mots.findIndex((m) => motif.test(m.t.toLowerCase()));
   if (idx < 0) return undefined;
-  const m = l.mots[idx];
+  let m = l.mots[idx];
   if (!m.w || !m.h) return undefined;
-  const centre = m.x + m.w / 2;
+  const suite = l.mots[idx + 1];
+  if (/^pot$/i.test(m.t) && /^total[:=]?$/i.test(suite?.t) && suite.x - m.x - m.w < m.h) {
+    m = { ...m, w: suite.x + suite.w - m.x, total: true };
+  }
   const candidats = lignes
-    .filter((autre) => autre.y > l.y && autre.y - l.y <= Math.min(echelle * 0.43, m.h * 2.35))
+    .filter((autre) => autre !== l)
     .flatMap((autre) => autre.mots)
-    .filter((n) => Math.abs(n.x + n.w / 2 - centre) < Math.max(m.w * 0.65, m.h * 1.6));
+    .filter(
+      (n) =>
+        milieuY(n) > milieuY(m) + m.h * 0.6 &&
+        milieuY(n) - milieuY(m) <= Math.min(echelle * 0.43, m.h * 2.35) &&
+        Math.abs(milieuX(n) - milieuX(m)) < Math.max(m.w * 0.55, m.h * 1.2),
+    );
+  if (reperes) reperes[nom] = { mot: m, candidats };
   if (candidats.length !== 1 || !/^[1-9]\d{0,5}$/.test(candidats[0].t)) return undefined;
-  return Number(candidats[0].t);
+  const prix = candidats[0];
+  return { valeur: Number(prix.t), libelle: m, prix };
+}
+
+function boutonsCompatibles(bas, check, colonne) {
+  const simple = check ? /\b(check|parole|checker)\b/ : /\b(fold|coucher|passer)\b/;
+  const compose = check ? /\b(bet|miser|mise)\b/ : /\b(suivre|payer|call)\b/;
+  const actions = bas.map((l) => l.t).join(' ');
+  if (actions.match(new RegExp(simple, 'g'))?.length !== 1 || actions.match(new RegExp(compose, 'g'))?.length !== 1)
+    return false;
+  if (bas.some((l) => simple.test(l.t) && compose.test(l.t))) return true;
+  if (!colonne) return false;
+  const voisin = bas.flatMap((l) => l.mots).find((m) => simple.test(m.t.toLowerCase()));
+  const { libelle, prix } = colonne;
+  if (!voisin?.w || !voisin.h || Math.abs(milieuX(voisin) - milieuX(libelle)) <= (voisin.w + libelle.w) / 2)
+    return false;
+  // Une ligne centrée à côté de deux lignes. Une action dans le journal
+  // ou sur une autre rangée ne doit pas compter comme un bouton disponible.
+  const centre = (libelle.y + prix.y + prix.h) / 2;
+  return Math.abs(milieuY(voisin) - centre) <= 0.55 * Math.max(voisin.h, libelle.h);
+}
+
+// « 1 200 » dans un bouton est ambigu. « 10 » et « 120 » au pied de deux
+// boutons distincts sont deux prix. Le texte concaténé perd cet espacement.
+function millierAmbigu(ligne) {
+  return ligne.mots.some((m, i) => {
+    if (/\d\s+\d{3}\b/.test(m.t)) return true;
+    const suite = ligne.mots[i + 1];
+    if (!suite || !/\d$/.test(m.t) || !/^\d{3}\b/.test(suite.t)) return false;
+    return !m.w || suite.x - m.x - m.w <= 1.5 * Math.max(m.h, suite.h);
+  });
+}
+
+function raccourcis(l, zone) {
+  return (
+    l.y >= zone.heroY - zone.echelle * 0.25 &&
+    /\b(?:x\d|all[ -]?in\b|tapis\b)/.test(l.t) &&
+    /\bpot\b/.test(l.t) &&
+    !/\b(?:pot total|call|suivre|payer|check|parole|fold|coucher|passer)\b/.test(l.t)
+  );
 }
 function unique(lignes, exp) {
   const values = lignes.flatMap((l) => [...l.t.matchAll(exp)].map((m) => Number(m[1])));
@@ -268,9 +320,9 @@ export function lireSieges(zone, mots) {
   return new Set(resultat.map((j) => j.pseudo)).size === resultat.length ? resultat : [];
 }
 
-export function lireTwister(zone, mots) {
+export function lireTwister(zone, mots, reperes) {
   const lignes = lignesTexte(mots);
-  const bas = lignes.filter((l) => l.y > zone.heroY + zone.echelle * 0.38);
+  const bas = lignes.filter((l) => l.y > zone.heroY + zone.echelle * 0.38 && !raccourcis(l, zone));
   const jeu = lignes.filter((l) => l.y < zone.heroY + zone.echelle * 0.38);
   const texte = lignes.map((l) => l.t).join(' | ');
   if (/\b(?:joueurs|players)\s*:?\s*[4-9]\b/.test(texte))
@@ -281,7 +333,8 @@ export function lireTwister(zone, mots) {
   if (/main suivante|next hand|showdown|pot annexe|side pot|remporte|gagne avec|sit out|attente de/.test(texte))
     throw Error('Fin de main ou situation non prise en charge');
   if (
-    /[€$]|\d[.,]\d|\d\s+\d{3}\b|\d\s*bb\b/.test(actions) ||
+    /[€$]|\d[.,]\d|\d\s*bb\b/.test(actions) ||
+    bas.some(millierAmbigu) ||
     /\bpot(?: total)?\s*[:=]?\s*(?:[€$]|\d+[.,]\d|\d+\s*(?:bb\b|[€$]))/.test(texte)
   )
     throw Error('Montants à vérifier · Jetons entiers uniquement');
@@ -296,23 +349,30 @@ export function lireTwister(zone, mots) {
     if (prix && /^\d/.test(prix.t) && prix.x - bouton.x - bouton.w > 1.6 * bouton.h)
       throw Error('Prix éloigné du bouton · Conseil suspendu');
   }
-  const call =
-    unique(bas, /\b(?:suivre|payer|call)\s*[:=]?\s*(\d+)\b/g) ??
-    montantAligne(bas, 'Prix', /\b(?:suivre|payer|call)\b/, zone.echelle);
+  const prixEnLigne = unique(bas, /\b(?:suivre|payer|call)\s*[:=]?\s*(\d+)\b/g);
+  const colonne =
+    prixEnLigne == null
+      ? montantAligne(
+          bas,
+          'Prix',
+          check ? /\b(bet|miser|mise)\b/ : /\b(suivre|payer|call)\b/,
+          zone.echelle,
+          check ? null : reperes,
+        )
+      : undefined;
+  // Identifier les deux zones avant de signaler un prix absent, pour les
+  // relire ensemble lorsque les deux montants sont mal contrastés.
+  const zonePot = jeu.filter((l) => !raccourcis(l, zone));
+  const pot =
+    unique(zonePot, /\bpot(?: total)?\s*[:=]?\s*(\d+)\b(?![.,]\d|\s*bb\b|\s+\d{3}\b)/g) ??
+    montantAligne(zonePot, 'Pot', /\bpot\b/, zone.echelle, reperes)?.valeur;
+  const call = prixEnLigne ?? (check ? undefined : colonne?.valeur);
   if (fold && !call && /\b(suivre|payer|call)\b/.test(actions))
     throw Error('Prix à suivre illisible · Affiche le bas des boutons en entier');
-  if (check ? fold || call != null || !bet : !fold || !call) throw Error('En attente de boutons actifs lisibles');
-  if (
-    !bas.some((l) =>
-      check
-        ? /\b(check|parole|checker)\b/.test(l.t) && /\b(bet|miser|mise)\b/.test(l.t)
-        : /\b(fold|coucher|passer)\b/.test(l.t) && /\b(suivre|payer|call)\b/.test(l.t),
-    )
-  )
-    throw Error('Boutons non alignés · Conseil suspendu');
-  const pot =
-    unique(jeu, /\bpot(?: total)?\s*[:=]?\s*(\d+)\b(?![.,]\d|\s*bb\b|\s+\d{3}\b)/g) ??
-    montantAligne(jeu, 'Pot', /\bpot\b/, zone.echelle);
+  if (check ? fold || /\b(suivre|payer|call)\b/.test(actions) || !bet : !fold || !call)
+    throw Error('En attente de boutons actifs lisibles');
+  if (!boutonsCompatibles(bas, check, colonne))
+    throw Error('Boutons de jeu incertains · Garde toute la rangée visible');
   if (!pot) throw Error('Pot illisible · Affiche le montant en jetons');
   const { pb, bb } = blindesCourantes(jeu);
   const nb = unique(jeu, /\b(?:joueurs? en jeu|joueurs? actifs?|players? in hand|active players?)\s*:?\s*([23])\b/g);
@@ -422,6 +482,22 @@ export async function analyserTwister(canvas, ctx, signal, ocr = reconnaitreText
   const mots = await ocr(png, signal);
   const temps = horloges(mots, largeur, hauteur);
   if (signal?.aborted) throw signal.reason;
+  const cadre = { ...zone, centre: (zone.x - zone.gauche) * k, heroY: (zone.y - zone.top) * k, echelle: zone.h * k };
+  const reperes = {};
+  const calibrage = suivi && (suivi.calibrage ??= creerCalibrage());
+  let situation,
+    reprise = false;
+  try {
+    situation = lireTwister(cadre, mots, reperes);
+  } catch (e) {
+    if (!/^(Prix à suivre illisible|Pot illisible)/.test(e.message)) throw e;
+    const zones = zonesDeReprise(calibrage, cadre, reperes);
+    const corriges = await relireMontants(image, zones, mots, ocr, signal);
+    if (signal?.aborted) throw signal.reason;
+    if (!corriges) throw e;
+    situation = lireTwister(cadre, corriges);
+    reprise = true;
+  }
   if (video && !signal.aborted) {
     if (video.videoWidth !== canvas.width || video.videoHeight !== canvas.height)
       throw Error('Taille de la table modifiée');
@@ -456,11 +532,10 @@ export async function analyserTwister(canvas, ctx, signal, ocr = reconnaitreText
       )
         throw Error('Table en mouvement · Nouvelle lecture');
   }
-  const situation = lireTwister(
-    { ...zone, centre: (zone.x - zone.gauche) * k, heroY: (zone.y - zone.top) * k, echelle: zone.h * k },
-    mots,
-  );
   if (suivi) {
+    suivi.reprise = reprise;
+    if (!reprise) apprendreDisposition(calibrage, cadre, reperes);
+    else calibrage.precedents = {};
     const concorde = identique && JSON.stringify(suivi.situation) === JSON.stringify(situation);
     if (temps.length) dessin.drawImage(canvas, zone.gauche, zone.top, zone.w, zone.hauteur, 0, 0, largeur, hauteur);
     Object.assign(suivi, {

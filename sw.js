@@ -7,6 +7,7 @@ const fichiers = [
   './src/analyse/twister.js',
   './web/twister-direct.js',
   './web/eventail.js',
+  './web/calibrage.js',
   './web/lecture-v1.css',
   './web/lecture-v1.js',
   './web/apprentissage.js',

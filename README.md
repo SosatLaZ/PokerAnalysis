@@ -40,7 +40,13 @@ L’affichage utilise le vert pour ♣, le bleu pour ♦, le rouge pour ♥ et l
 Un autre thème peut modifier la géométrie des coins et empêcher la lecture.
 
 Windows lit les textes en français et en anglais. Le prix et le pot peuvent figurer
-sous leur libellé. Les annonces de blindes à venir sont écartées. La lecture
+sous leur libellé. Le lecteur compare les centres des boutons, y compris quand
+un seul porte un prix. Si un chiffre manque sous un libellé reconnu, il agrandit
+localement la zone et compare trois variantes de contraste. Deux lectures
+concordantes au minimum sont nécessaires, sans montant concurrent.
+Le calibrage local conserve les décalages entre les libellés et les nombres
+après deux lectures directes concordantes. Seule la géométrie est enregistrée.
+Les annonces de blindes à venir sont écartées. La lecture
 locale attend deux images concordantes avant la première recommandation.
 En cas de doute sur le prix, les cartes peuvent rester visibles sans conseil.
 Deux images identiques confirmées évitent de relancer inutilement la reconnaissance
