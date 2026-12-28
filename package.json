@@ -1,6 +1,6 @@
 {
   "name": "poker-analysis",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Analyse d'équité au Texas Hold'em : équité exacte ou Monte-Carlo, cote du pot, décision suivre / se coucher, tapis ou se coucher, et détection des fuites dans les historiques de mains.",
   "type": "module",
   "license": "UNLICENSED",

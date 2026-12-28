@@ -220,8 +220,10 @@ export function brancherEntrainement({ envoyerVersAnalyse }) {
       ? el(
           'div',
           { class: 'coach' },
-          el('p', { class: 'etiquette' }, 'Le coach (les 4 bots, avant que tu joues)'),
-          tour.conseils.map((c) => el('p', {}, el('strong', {}, `${c.nomProfil} : `), c.titre)),
+          el('p', { class: 'etiquette' }, 'Action conseillée · Profil solide'),
+          el('p',{class:'mot'},tour.conseils.find(c=>c.profil==='solide').titre),
+          el('details',{},el('summary',{},'Comparer les quatre styles'),
+            tour.conseils.map(c=>el('p',{},el('strong',{},c.nomProfil+' · '),c.titre))),
         )
       : null;
     zoneActions.replaceChildren(

@@ -58,6 +58,7 @@ export function deciderSuivre({
   gainsImplicites = 0,
   cartesARetourner = 0,
   marge = 0.02,
+  seuilMise,
 }) {
   if (!(equite >= 0 && equite <= 1)) throw new Error(`L'équité doit être entre 0 et 1 (reçu : ${equite}).`);
   verifierMontant('Le pot', pot);
@@ -69,7 +70,7 @@ export function deciderSuivre({
   const partEquitable = 1 / (nbAdversaires + 1);
 
   if (aSuivre === 0) {
-    const seuil = Math.min(0.6, 1.25 * partEquitable);
+    const seuil = seuilMise ?? Math.min(0.6, 1.25 * partEquitable);
     const valeur = equite >= seuil;
     raisons.push('Personne n’a misé : rester dans le coup ne coûte rien.');
     raisons.push(
@@ -170,6 +171,7 @@ export function deciderTapis({
   const pF = probaTousSeCouchent;
   const ev = pF * pot + (1 - pF) * evSiSuivi;
   const requiseSiSuivi = risque / potFinal;
+  const seuilFold = evSiSuivi >= 0 ? 0 : -evSiSuivi / (pot - evSiSuivi);
 
   const raisons = [
     `Tout le monde se couche ${pct(pF, 0)} du temps : tu ramasses ${montant(pot)}.`,
@@ -184,6 +186,7 @@ export function deciderTapis({
     evSiSuivi,
     equiteSiSuivi,
     probaTousSeCouchent: pF,
+    seuilFold,
     potFinal,
     risque,
     raisons,
@@ -203,12 +206,25 @@ export function analyserTapis({ main, rangeAppel, nbAdversaires = 1, iterations 
   const appel = retirerBloquees(rangeAppel, main);
   if (appel.length === 0) throw new Error('La range d’appel est vide une fois tes cartes retirées.');
   const frequenceAppel = frequenceRange(appel, main);
-  const probaTousSeCouchent = (1 - frequenceAppel) ** nbAdversaires;
+  let probaTousSeCouchent = (1 - frequenceAppel) ** nbAdversaires;
+  let doubleAppel = null;
+  if (nbAdversaires === 2) {
+    // Inclusion-exclusion sur deux paires disjointes après retrait de la main.
+    const compte = new Uint16Array(52);
+    for (const [a,b] of appel) { compte[a]++; compte[b]++; }
+    let compatibles = 0;
+    for (const [a,b] of appel) compatibles += appel.length - compte[a] - compte[b] + 1;
+    doubleAppel = compatibles / (1225 * 1128);
+    probaTousSeCouchent = Math.max(0,1 - 2*frequenceAppel + doubleAppel);
+  }
   const r = calculerEquite({ joueurs: [[main], appel], iterations, graine, tempsMaxMs });
   const decision = deciderTapis({ equiteSiSuivi: r.joueurs[0].equite, probaTousSeCouchent, ...montants });
   decision.raisons.unshift(
     `Chaque adversaire suit avec ${pct(frequenceAppel)} des mains (${appel.length} combinaisons, tes cartes retirées).`,
   );
-  decision.raisons.push('Hypothèses : chaque adversaire décide seul, et un seul suit au plus.');
-  return { ...decision, frequenceAppel, calcul: r };
+  if (decision.seuilFold > 0) decision.raisons.push('Seuil de rentabilité du tapis si tous passent au moins '+pct(decision.seuilFold)+' du temps.');
+  if (doubleAppel !== null)
+    decision.raisons.push('Deux mains dans la range de suivi dans '+pct(doubleAppel)+' des distributions. Le calcul du gain si tu es payé suppose un seul payeur.');
+  else if (nbAdversaires > 2) decision.raisons.push('Approximation avec décisions indépendantes et un seul payeur.');
+  return { ...decision, frequenceAppel, doubleAppel, calcul: r };
 }

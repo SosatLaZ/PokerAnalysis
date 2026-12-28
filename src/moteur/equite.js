@@ -66,10 +66,14 @@ export function calculerEquite({
   const n = ranges.length;
   const t = tableau.length;
   const k = 5 - t;
+  if (52 - t - mortes.length - 2*n < k) throw Error('Pas assez de cartes pour terminer le tableau.');
   const tailleTableaux = combinaisons(52 - t - mortes.length - 2 * n, k);
   const tailleExacte = ranges.reduce((p, r) => p * r.length, 1) * tailleTableaux;
   const choix =
     methode === 'auto' ? (tailleExacte <= limiteExacte ? 'exacte' : 'monte-carlo') : methode;
+  if (!['exacte','monte-carlo'].includes(choix)) throw Error('Méthode de calcul inconnue.');
+  if (choix === 'monte-carlo' && (!Number.isSafeInteger(iterations) || iterations < 2))
+    throw Error('Il faut au moins deux tirages entiers.');
 
   // Une main de 7 cartes par joueur : [c1, c2, tableau…]. Les cases du tableau
   // sont remplies une fois pour toutes, puis au fil de l'énumération ou des tirages.
@@ -80,6 +84,7 @@ export function calculerEquite({
   });
   const scores = new Int32Array(n);
   const part = new Float64Array(n);
+  const carresPartages = new Float64Array(n);
   const seul = new Float64Array(n);
   const egalites = new Float64Array(n);
   const repartition = new Float64Array(CATEGORIES.length);
@@ -109,6 +114,7 @@ export function calculerEquite({
         if (scores[i] === meilleur) {
           egalites[i]++;
           part[i] += fraction;
+          carresPartages[i] += fraction*fraction;
         }
       }
     }
@@ -134,7 +140,9 @@ export function calculerEquite({
         equite,
         victoire: seul[i] / total,
         egalite: egalites[i] / total,
-        erreurType: choix === 'exacte' ? 0 : Math.sqrt((equite * (1 - equite)) / total),
+        // Variance de la part réelle (0, 1/3, 1/2, 1…), y compris les partages.
+        erreurType: choix === 'exacte' ? 0 : Math.sqrt(Math.max(0,
+          (seul[i]+carresPartages[i])/total - equite*equite) / (total-1)),
         combinaisons: range.length,
       };
     }),

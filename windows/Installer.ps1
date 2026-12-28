@@ -26,6 +26,12 @@ Expand-Archive $zip -DestinationPath "$stage\sdk"
 $lib = "$stage\sdk\lib\net462"
 $bin = "$stage\bin"
 New-Item -ItemType Directory "$bin\app" -Force | Out-Null
+Write-Host 'Python local pour la lecture des chiffres et symboles'
+$python = Join-Path $stage 'python.zip'
+Invoke-WebRequest -UseBasicParsing 'https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip' -OutFile $python
+if ((Get-FileHash $python).Hash -ne '9E35319BFFEDAB8B36AD44D8F377CB4F1733BCEC257A0B6D04D94F01486DDB38') { throw 'Archive Python invalide.' }
+Expand-Archive $python -DestinationPath "$bin\python"
+Copy-Item "$PSScriptRoot\lecture.py","$PSScriptRoot\profils.json" "$bin\python"
 Copy-Item "$lib\Microsoft.Web.WebView2.Core.dll","$lib\Microsoft.Web.WebView2.WinForms.dll","$stage\sdk\runtimes\win-x64\native\WebView2Loader.dll" $bin
 foreach ($item in 'src','web','exemples','app.webmanifest','index.html') {
     Copy-Item -LiteralPath (Join-Path $root $item) -Destination "$bin\app" -Recurse
@@ -38,7 +44,9 @@ $ico.Write([int]22)
 $ico.Write($png)
 $ico.Close()
 Write-Host '2/3  Compilation et test de Poker Analysis'
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 "/win32icon:$stage\app.ico" "/out:$bin\PokerAnalysis.exe" "/r:$bin\Microsoft.Web.WebView2.Core.dll" "/r:$bin\Microsoft.Web.WebView2.WinForms.dll" "$PSScriptRoot\PokerAnalysis.cs"
+$framework = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
+$refs = @('Foundation','Graphics','Media','Storage','Globalization') | ForEach-Object { "/r:$env:WINDIR\System32\WinMetadata\Windows.$_.winmd" }
+& "$framework\csc.exe" /nologo /target:winexe /platform:x64 "/win32icon:$stage\app.ico" "/out:$bin\PokerAnalysis.exe" "/r:$bin\Microsoft.Web.WebView2.Core.dll" "/r:$bin\Microsoft.Web.WebView2.WinForms.dll" /r:System.Runtime.dll /r:System.Threading.Tasks.dll /r:System.Runtime.InteropServices.WindowsRuntime.dll /r:System.Collections.dll /r:System.Web.Extensions.dll "/r:$framework\System.Runtime.WindowsRuntime.dll" $refs "$PSScriptRoot\LectureWindows.cs" "$PSScriptRoot\PokerAnalysis.cs"
 if ($LASTEXITCODE -ne 0) { throw 'Compilation impossible.' }
 $test = Start-Process "$bin\PokerAnalysis.exe" -ArgumentList '--test' -WindowStyle Hidden -PassThru
 if (!$test.WaitForExit(60000) -or $test.ExitCode -ne 0) { throw 'Test de demarrage en echec.' }

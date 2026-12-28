@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><title>Cartes inclinées · test</title>
+<pre id="resultat">Test en cours…</pre>
+<script type="module">
+import { localiserTwister } from '../web/twister-direct.js';
+const canvas = document.createElement('canvas');
+canvas.width = 320;
+canvas.height = 180;
+const g = canvas.getContext('2d',{willReadFrequently:true});
+const erreurs = [];
+let total = 0;
+const signes = ['♣','♦','♥','♠'];
+for (const couleurs of [
+  ['#171c24','#ca2042','#ca2042','#171c24'],
+  ['#13ad59','#2477ff','#ca2042','#171c24'],
+  ['#2477ff','#13ad59','#ca2042','#171c24'],
+  ['#454545','#454545','#454545','#454545'],
+]) for (const police of ['Arial','Segoe UI','Verdana']) {
+  for (const rang of '23456789TJQKA') for (const i of [0,1,2,3]) {
+    g.fillStyle = '#192e36';
+    g.fillRect(0,0,320,180);
+    g.fillStyle = '#fff';
+    g.beginPath();
+    g.moveTo(58,46);
+    g.lineTo(160,34);
+    g.lineTo(262,46);
+    g.lineTo(254,140);
+    g.lineTo(66,140);
+    g.fill();
+    g.textAlign = 'center';
+    const attendu = [];
+    for (const sens of [-1,1]) {
+      const j = sens === -1 ? i : (i+1)%4;
+      g.save();
+      g.translate(160+(sens<0?-70:22),34+(sens<0?38:32));
+      g.rotate(sens*Math.PI/30);
+      g.fillStyle = couleurs[j];
+      g.font = '800 '+(rang==='T'?43:56)+'px '+police;
+      g.fillText(rang==='T'?'10':rang,0,20);
+      g.font = '800 34px "Segoe UI Symbol"';
+      g.fillText(signes[j],0,60);
+      g.restore();
+      attendu.push(rang+'cdhs'[j]);
+    }
+    total++;
+    try {
+      const { main } = localiserTwister(g.getImageData(0,0,320,180));
+      if (main.join() !== attendu.join()) throw Error(main.join());
+    } catch (e) { erreurs.push([police, couleurs[i], attendu.join(), e.message].join(' · ')); }
+  }
+}
+document.querySelector('#resultat').textContent = (total-erreurs.length)+'/'+total+' paires\n'+erreurs.join('\n');
+</script></html>

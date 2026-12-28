@@ -344,6 +344,9 @@ nav.onglets { flex-wrap: wrap; }
 .marque, .profil { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
 .marque img { border-radius: 12px; }
 .marque button { margin-left: auto; }
+#epingler { display: inline-flex; gap: 8px; align-items: center; }
+#epingler[aria-pressed="true"] { background: var(--tapis); color: var(--surface); }
+#epingler[aria-pressed="false"] svg { transform: rotate(35deg); }
 #installation { padding: 12px; background: var(--tapis-doux); border-radius: 10px; }
 #profils { max-height: 340px; overflow: auto; }
 .profil { justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--trait); overflow-wrap: anywhere; }
@@ -354,7 +357,7 @@ header.entete > div { width: 100%; }
 #vue-ecran .groupe > p { margin: 0; }
 #vue-ecran details { background: var(--tapis-doux); padding: 12px; border-radius: 10px; }
 #vue-ecran a, #vue-ecran summary { color: var(--tapis); }
-#ecran-resultat:empty + .apercu { display: grid; }
+#ecran-resultat:empty ~ .apercu { display: grid; }
 .apercu { display: none; text-align: center; justify-items: center; gap: 16px; padding: 28px 0; }
 .apercu strong { font: 700 1.4rem var(--police-titre); }
 .apercu p { max-width: 34ch; }
@@ -365,7 +368,7 @@ header.entete > div { width: 100%; }
 #ecran-resultat:empty { display: none; }
 #vue-ecran .conseil { border-top: 4px solid var(--tapis); align-self: stretch; align-content: center; }
 #memoire-info:empty, #profils:empty { display: none; }
-</style></head><body>
+</style><link rel="stylesheet" href="web/lecture-v1.css"></head><body>
 
 <div class="page">
   <header class="entete">
@@ -374,83 +377,118 @@ header.entete > div { width: 100%; }
         <img src="web/icon-192.png" width="48" height="48" alt="">
         <h1>Poker Analysis</h1>
         <button class="bouton" id="installer">Installer l’application</button>
+        <button type="button" class="bouton-secondaire" id="epingler" aria-pressed="false" hidden title="Garder la fenêtre au-dessus des autres">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M7 3h10M9 3v6l-4 5v1h14v-1l-4-5V3M12 15v7"/>
+          </svg>
+          <span>Épingler</span>
+        </button>
       </div>
       <p id="installation" hidden>Dans Chrome ou Edge, ouvre le menu ⋮ ou … et choisis l’option d’installation de cette page comme application. Si elle est déjà installée, ouvre-la depuis tes applications.</p>
-      <p class="sous-titre">Hold'em No Limit : ton équité contre la range adverse, la cote du pot, et le verdict. Les montants sont dans l'unité que tu veux, euros, jetons ou grosses blindes.</p>
     </div>
-    <nav class="onglets" aria-label="Outils">
-      <a href="#entrainement" data-vue="entrainement">Entraînement</a>
-      <a href='#ecran' data-vue='ecran'>Écran</a>
-      <a href="#decision" data-vue="decision">Suivre ou pas</a>
-      <a href="#tapis" data-vue="tapis">Tapis ou pas</a>
-      <a href="#session" data-vue="session">Analyse de session</a>
-      <a href="#suivi" data-vue="suivi">Suivi</a>
-    </nav>
+    <div class="direct-badge" id="direct-etat">En pause</div>
   </header>
-
-  <!-- Entraînement contre les bots -->
-  <section class="vue" id="vue-entrainement" aria-label="Entraînement contre les bots">
-    <div class="panneau">
-      <div class="groupe" id="ent-reglages" hidden>
-        <p class="etiquette">La partie</p>
-        <div class="ligne">
-          <label class="champ" style="flex: 2 1 16rem">Format
-            <select id="ent-format"></select>
-          </label>
-          <label class="champ" style="flex: 1 1 8rem">Ton pseudo
-            <input type="text" id="ent-nom" value="Angelituwu" autocomplete="off" spellcheck="false">
-          </label>
-        </div>
-        <div class="ligne" id="ent-profils"></div>
-        <div class="ligne">
-          <label class="case"><input type="checkbox" id="ent-coach"> Montrer le coach avant que je joue</label>
-          <button type="button" class="bouton" id="ent-lancer">Lancer la partie</button>
-        </div>
-      </div>
-      <div class="table-jeu" id="ent-table"><p class="aide">Choisis le format et le style de chaque bot, puis lance la partie. Chacune de tes décisions est chronométrée et jugée par les quatre profils.</p></div>
-      <div class="groupe" id="ent-actions" aria-live="polite"></div>
-    </div>
-    <div class="panneau verdict-panneau">
-      <div id="ent-retour" aria-live="polite"></div>
-      <div class="groupe" id="ent-bilan"></div>
-    </div>
-  </section>
-
-  <section class="vue" id="vue-ecran" aria-label="Lecture de l’écran" hidden>
+  <section class="vue" id="vue-ecran" aria-label="Lecture de l’écran">
     <div class="panneau">
       <div class="groupe">
-        <p class="etiquette">Lecture expérimentale · Hold’em</p>
-        <p>Choisis « Écran entier » et laisse une seule table visible. Le modèle local reçoit tout ce qui apparaît sur la surface partagée, sans son. Aucune capture enregistrée par l’application.</p>
+        <p class="etiquette">Lecture de table · Hold’em</p>
+        <label class="champ">Mode de lecture
+          <select id="ecran-mode">
+            <option value="twister">Twister direct · Windows</option>
+            <option value="rapide">Local · Poker Master</option>
+            <option value="ia">Local + pseudos IA</option>
+            <option value="vision">Vision IA · Autre table</option>
+          </select>
+        </label>
+        <p class="aide" id="ecran-guide">Cartes et mises sur cet appareil. Pour les profils, confirme les pseudos ci-dessous.</p>
         <div class="ligne">
           <button class="bouton" id="ecran-debut">Partager mon écran</button>
           <button class="bouton-secondaire" id="ecran-fin" hidden>Arrêter le partage</button>
         </div>
         <p class="aide" id="ecran-statut" role="status">En attente du partage.</p>
+        <p class="aide" id="ecran-profils" role="status"></p>
+        <p class="aide" id="ecran-rythme"></p>
+        <p class="aide" id="ecran-mesures"></p>
+        <p class="aide" id="fil-direct"></p>
       </div>
-      <label class="champ">Range supposée pour chaque adversaire
+      <label class="champ">Style de jeu
+        <select id="style-jeu"></select>
+      </label>
+      <p class="aide" id="style-info"></p>
+      <div class="ligne">
+        <label class="champ">Format · Hold’em NL
+          <select id="format-jeu">
+            <option value="auto">Automatique</option>
+            <option value="libre">Table libre</option>
+            <option value="cash">Cash game</option>
+            <option value="tournoi">Tournoi</option>
+            <option value="twister">Twister / Spin</option>
+          </select>
+        </label>
+        <label class="champ" id="frais-jeu" hidden>Rake estimé (% du pot)
+          <input type="number" min="0" max="20" step="0.1" value="0" id="rake-jeu">
+        </label>
+        <label class="champ" id="profondeur-jeu" hidden>Tapis effectif (BB)
+          <input type="number" min="0" step="0.1" placeholder="Facultatif" id="tapis-jeu">
+        </label>
+      </div>
+      <p class="aide" id="format-info"></p>
+      <details>
+        <summary>Pseudos par siège</summary>
+        <label class="champ">Gauche, haut, droite
+          <input id="sieges-manuels" placeholder="Ada, Farid, Elena" autocomplete="off">
+        </label>
+        <p class="aide">Facultatif. Vérifie cet ordre à chaque changement de joueur.</p>
+      </details>
+      <label class="champ">Range par défaut
         <input id="ecran-range" type="text" value="25%" spellcheck="false">
       </label>
-      <details open>
-        <summary>Modèle de vision local</summary>
+      <details id="configuration-vision">
+        <summary>Réglages IA · Ollama</summary>
         <div class="groupe">
           <p class="aide" role="status" id="modele-etat">Qwen3-VL 2B Instruct · 1,9 Go</p>
           <button type="button" class="bouton-secondaire" id="modele-installer">Vérifier et installer le modèle si nécessaire</button>
         </div>
         <p class="aide">Sur Windows, Installer.cmd configure la vision. Pour une installation manuelle, installe <a href="https://ollama.com/download" target="_blank" rel="noreferrer">Ollama</a>, lance-le puis exécute <code>ollama pull qwen3-vl:2b-instruct</code> dans un terminal.</p>
       </details>
-      <p class="aide">Pour l’entraînement et les parties où l’assistance est autorisée. Le conseil compare suivre et se coucher, ou checker et miser pour la valeur. Il ignore les relances, les futures mises et le rake. La lecture peut confondre les cartes et le tour de jeu. Vérifie chaque donnée. Les images de plus de 15 secondes sont écartées.</p>
+      <p class="aide">Parties privées et entraînement avec assistance autorisée. Vérifie les montants. Hors mises futures et pots annexes.</p>
     </div>
     <div class="panneau conseil">
       <div id="ecran-resultat" aria-live="polite"></div>
+      <div id="tendances"></div>
       <div class="apercu">
         <div class="dos-demo" aria-hidden="true"><span></span><span></span></div>
-        <strong>En attente d’une décision</strong>
-        <p class="aide">À ton tour, retrouve ici tes cartes, le tableau, ton équité et le détail du calcul.</p>
-        <button class="bouton-secondaire" id="ecran-demo">Essayer une main d’exemple</button>
+        <strong id="direct-titre">En attente du partage</strong>
+        <p class="aide" id="direct-aide">Partage la fenêtre de ta partie privée. Garde tes deux cartes, le pot et tous les boutons visibles.</p>
+        <button id="ecran-demo" type="button" hidden aria-hidden="true"></button>
       </div>
     </div>
-    <div class="panneau">
-      <p class="etiquette">Mémoire des adversaires · <span id="nb-profils">0</span></p>
+    <details class="panneau direct-profils" id="sessions-locales">
+      <summary>Mes sessions <span id="sessions-resume"></span></summary>
+      <div id="sessions-totaux" class="v-stats"></div>
+      <div class="ligne">
+        <label class="champ">Session
+          <select id="sessions-liste" aria-label="Session à consulter"></select>
+        </label>
+        <button class="bouton-secondaire" id="sessions-suite" hidden>Nouvelle session en direct</button>
+        <button class="bouton-secondaire" id="sessions-ajout">Ajouter une session passée</button>
+        <button class="bouton-secondaire" id="sessions-export">Exporter tout en JSON</button>
+      </div>
+      <p id="sessions-detail" class="aide"></p>
+      <form id="sessions-form">
+        <label class="champ">Entrées et recaves (€)<input type="text" required inputmode="decimal" id="sessions-entrees" placeholder="0,00"></label>
+        <label class="champ">Frais hors entrées (€)<input type="text" inputmode="decimal" id="sessions-frais" placeholder="0,00"></label>
+        <label class="champ">Total encaissé (€)<input type="text" required inputmode="decimal" id="sessions-gains" placeholder="0,00"></label>
+        <button class="bouton" type="submit">Enregistrer</button>
+      </form>
+      <p class="aide">Un partage crée une session. Saisis les totaux de toutes les parties du partage, y compris les recaves. N’ajoute que les frais facturés séparément. Les jetons et les jackpots annoncés ne comptent pas comme des gains.</p>
+      <p class="aide" id="sessions-message" role="status"></p>
+      <div id="sessions-historique"></div>
+    </details>
+    <details class="panneau direct-profils">
+      <summary>Profils utilisés en direct · <span id="nb-profils">0</span></summary>
+      <div id="archive-joueur"></div>
+      <div id="archive-info"></div>
       <label><input type="checkbox" id="adapter" checked> Adapter la range de chaque adversaire reconnu</label>
       <p class="aide">Une action visible par joueur et par rue. Après 20 folds, calls ou relances préflop observés, la range en % peut varier de 10 points au maximum. Les observations sont partielles. Les pseudos identiques sont regroupés sur cet appareil.</p>
       <div class="ligne">
@@ -459,200 +497,8 @@ header.entete > div { width: 100%; }
       </div>
       <p class="erreur" id="memoire-info"></p>
       <div id="profils"></div>
-    </div>
+    </details>
   </section>
-  <!-- Suivre ou pas -->
-  <section class="vue" id="vue-decision" aria-label="Suivre ou se coucher" hidden>
-    <div class="panneau">
-      <div class="groupe">
-        <p class="etiquette">Tes cartes et le tableau</p>
-        <div class="emplacements" id="decision-emplacements"></div>
-        <p class="aide">Touche une case, puis une carte. Touche une carte posée pour la retirer.</p>
-      </div>
-      <div class="paquet" id="decision-paquet" aria-label="Paquet de cartes"></div>
-
-      <div class="groupe">
-        <p class="etiquette">Adversaires</p>
-        <div class="ligne">
-          <div class="compteur" aria-label="Nombre d'adversaires">
-            <button type="button" id="adv-moins" aria-label="Un adversaire de moins">−</button>
-            <output id="adv-nombre" aria-live="polite">1</output>
-            <button type="button" id="adv-plus" aria-label="Un adversaire de plus">+</button>
-          </div>
-          <label class="champ" style="flex: 1 1 14rem">Range prêtée à chacun
-            <input type="text" id="decision-range" value="25%" autocomplete="off" spellcheck="false">
-          </label>
-        </div>
-        <div class="pastilles" id="decision-pastilles"></div>
-        <p class="aide" id="decision-range-info"></p>
-      </div>
-
-      <div class="groupe">
-        <p class="etiquette">Le pot</p>
-        <div class="ligne">
-          <label class="champ etroit">Pot, mise adverse comprise
-            <input type="number" id="decision-pot" min="0" step="any" value="12" inputmode="decimal">
-          </label>
-          <label class="champ etroit">À suivre
-            <input type="number" id="decision-suivre" min="0" step="any" value="6" inputmode="decimal">
-          </label>
-        </div>
-        <details>
-          <summary>Rake et gains implicites</summary>
-          <div class="ligne">
-            <label class="champ etroit">Rake (%)
-              <input type="number" id="decision-rake" min="0" max="20" step="any" value="0" inputmode="decimal">
-            </label>
-            <label class="champ etroit">Plafond du rake
-              <input type="number" id="decision-plafond" min="0" step="any" value="" placeholder="aucun" inputmode="decimal">
-            </label>
-            <label class="champ etroit">Gains implicites
-              <input type="number" id="decision-implicites" min="0" step="any" value="0" inputmode="decimal">
-            </label>
-          </div>
-        </details>
-      </div>
-    </div>
-
-    <div class="panneau verdict-panneau" aria-live="polite" id="decision-verdict"></div>
-  </section>
-
-  <!-- Tapis ou pas -->
-  <section class="vue" id="vue-tapis" aria-label="Tapis ou se coucher" hidden>
-    <div class="panneau">
-      <div class="groupe">
-        <p class="etiquette">Tes cartes</p>
-        <div class="emplacements" id="tapis-emplacements"></div>
-      </div>
-      <div class="paquet" id="tapis-paquet" aria-label="Paquet de cartes"></div>
-
-      <div class="groupe">
-        <p class="etiquette">Ta place</p>
-        <div class="pastilles" id="tapis-places"></div>
-      </div>
-
-      <div class="groupe">
-        <p class="etiquette">Les tapis, en grosses blindes ou en jetons</p>
-        <div class="ligne">
-          <label class="champ etroit">Ton tapis, derrière
-            <input type="number" id="tapis-hero" min="0" step="any" value="9.5" inputmode="decimal">
-          </label>
-          <label class="champ etroit">Déjà posé par toi
-            <input type="number" id="tapis-poste" min="0" step="any" value="0.5" inputmode="decimal">
-          </label>
-          <label class="champ etroit">Pot actuel
-            <input type="number" id="tapis-pot" min="0" step="any" value="1.5" inputmode="decimal">
-          </label>
-          <label class="champ etroit">Tapis adverse, derrière
-            <input type="number" id="tapis-adverse" min="0" step="any" value="19" inputmode="decimal">
-          </label>
-          <label class="champ etroit">Déjà posé par lui
-            <input type="number" id="tapis-poste-adverse" min="0" step="any" value="1" inputmode="decimal">
-          </label>
-        </div>
-      </div>
-
-      <div class="groupe">
-        <p class="etiquette">Ceux qui parlent après toi</p>
-        <div class="ligne">
-          <div class="compteur" aria-label="Joueurs encore à parler">
-            <button type="button" id="derriere-moins" aria-label="Un joueur de moins">−</button>
-            <output id="derriere-nombre" aria-live="polite">1</output>
-            <button type="button" id="derriere-plus" aria-label="Un joueur de plus">+</button>
-          </div>
-          <label class="champ" style="flex: 1 1 14rem">Ils suivent un tapis avec
-            <input type="text" id="tapis-range" value="25%" autocomplete="off" spellcheck="false">
-          </label>
-        </div>
-        <div class="pastilles" id="tapis-pastilles"></div>
-        <p class="aide" id="tapis-range-info"></p>
-      </div>
-    </div>
-
-    <div class="panneau verdict-panneau" aria-live="polite" id="tapis-verdict"></div>
-  </section>
-
-  <!-- Analyse de session -->
-  <section class="vue large" id="vue-session" aria-label="Analyse de session" hidden>
-    <div class="panneau">
-      <div class="groupe">
-        <p class="etiquette">Ton historique de mains</p>
-        <p class="aide">Colle le texte de tes mains, ou charge le fichier exporté. Formats lus : PokerStars, Winamax et équivalents en français. Les exemples sont des sessions fictives ; les parties de l'onglet Entraînement s'analysent ici d'un clic.</p>
-        <textarea id="session-texte" spellcheck="false" aria-label="Historique de mains" placeholder="PokerStars Hand #… / Winamax Poker - … (une main après l'autre)"></textarea>
-      </div>
-      <div class="ligne">
-        <label class="champ" style="flex: 1 1 12rem">Ton pseudo (facultatif)
-          <input type="text" id="session-hero" autocomplete="off" spellcheck="false" placeholder="détecté tout seul">
-        </label>
-        <label class="champ" style="flex: 1 1 12rem">Range prêtée à celui qui mise
-          <input type="text" id="session-range" value="30%" autocomplete="off" spellcheck="false">
-        </label>
-        <label class="bouton-secondaire" for="session-fichier" style="align-self: end">Charger un fichier
-          <input type="file" id="session-fichier" accept=".txt,text/plain" hidden>
-        </label>
-        <button type="button" class="bouton" id="session-analyser" style="align-self: end">Analyser</button>
-      </div>
-      <div class="pastilles">
-        <button type="button" id="session-exemple-spin">Exemple Spin &amp; Rush</button>
-        <button type="button" id="session-exemple-cash">Exemple cash game</button>
-      </div>
-    </div>
-    <div class="panneau" id="session-resultat" aria-live="polite"></div>
-  </section>
-
-  <!-- Suivi : la base de mains -->
-  <section class="vue large" id="vue-suivi" aria-label="Suivi de tes mains" hidden>
-    <div class="panneau">
-      <div class="groupe">
-        <p class="etiquette">Ta base de mains</p>
-        <p class="aide">Importe tes historiques autant de fois que tu veux : chaque main n’est gardée qu’une fois. <span id="suivi-lieu"></span></p>
-        <textarea id="suivi-texte" spellcheck="false" aria-label="Mains à importer" placeholder="Colle ici l’historique de tes mains (téléchargé depuis l’app Betclic, ou une partie de l’onglet Entraînement)"></textarea>
-      </div>
-      <div class="ligne">
-        <button type="button" class="bouton" id="suivi-importer">Ajouter à ma base</button>
-        <label class="bouton-secondaire" for="suivi-fichiers">Importer des fichiers
-          <input type="file" id="suivi-fichiers" accept=".txt,text/plain" multiple hidden>
-        </label>
-        <button type="button" class="bouton-secondaire" id="suivi-exemple">Ajouter l’exemple Spin &amp; Rush</button>
-        <button type="button" class="bouton-secondaire" id="suivi-vider">Vider la base</button>
-      </div>
-      <p class="aide" id="suivi-message" aria-live="polite"></p>
-    </div>
-    <div class="panneau" id="suivi-resume"></div>
-    <div class="panneau">
-      <p class="etiquette">Retrouver une main</p>
-      <div class="ligne">
-        <label class="champ etroit">Position
-          <select id="suivi-f-position"><option value="">Toutes</option><option>BTN</option><option>SB</option><option>BB</option><option>UTG</option><option>MP</option><option>HJ</option><option>CO</option></select>
-        </label>
-        <label class="champ etroit">Tes cartes
-          <input type="text" id="suivi-f-range" placeholder="AK, 77+, A2s+" autocomplete="off" spellcheck="false">
-        </label>
-        <label class="champ etroit">Résultat
-          <select id="suivi-f-resultat"><option value="">Tous</option><option value="gagnees">Gagnées</option><option value="perdues">Perdues</option></select>
-        </label>
-        <label class="champ etroit">Jusqu’au
-          <select id="suivi-f-rue"><option value="">Peu importe</option><option value="flop">Flop</option><option value="turn">Tournant</option><option value="river">Rivière</option></select>
-        </label>
-        <label class="champ etroit">Pot d’au moins (bb)
-          <input type="number" id="suivi-f-pot" min="0" step="any" inputmode="decimal">
-        </label>
-        <label class="champ etroit">Contre
-          <select id="suivi-f-adversaire"><option value="">Tous</option></select>
-        </label>
-        <label class="case"><input type="checkbox" id="suivi-f-tapis"> Tapis</label>
-        <label class="case"><input type="checkbox" id="suivi-f-abattage"> Abattage</label>
-      </div>
-      <p class="erreur" id="suivi-f-erreur"></p>
-      <div id="suivi-mains"></div>
-      <div id="suivi-rejeu" class="groupe"></div>
-    </div>
-  </section>
-
-  <footer class="pied">
-    <p>Outil d'étude, à utiliser entre deux sessions. Les salles régulées interdisent en général les logiciels d'aide pendant le jeu : vérifie le règlement de Betclic avant tout usage en partie.</p>
-    <p>Équité exacte quand le nombre de distributions le permet, sinon Monte-Carlo avec sa marge d'erreur. Les ranges « 25% » suivent le classement des 169 mains contre une main au hasard.</p>
-  </footer>
 </div>
 
 <script type="module" src="web/app.js"></script>

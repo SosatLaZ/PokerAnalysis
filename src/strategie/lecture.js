@@ -177,7 +177,7 @@ export function lireMain(main, tableau) {
     }
   } else {
     force = r1 === 12 ? 'faible' : 'rien';
-    detail = `Hauteur ${NOMS_RANGS[r1]}`;
+    detail = `Hauteur ${NOMS_RANGS[Math.max(r1,...tableau.map(rangDe))]}`;
   }
 
   return {

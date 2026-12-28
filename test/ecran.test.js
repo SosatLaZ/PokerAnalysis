@@ -114,3 +114,40 @@ test('la personnalisation est progressive, bornée et respecte les ranges explic
   assert.equal(ajusterRange('AK,QQ+', profil), 'AK,QQ+');
   assert.equal(ajusterRange('25%', { preflop: { fold: 100 } }), '15%');
 });
+
+test('Poker Master · le montant du bouton de mise ne devient pas un call', () => {
+  const s = lireEcran({
+    etat: 'decision', main: ['3d','9c'], tableau: ['7d','Qh','3s'], pot: 60,
+    aSuivre: 0, miseProposee: 36, adversaires: 2, unite: 'jetons', actions: ['check','bet'],
+  });
+  const d = conseillerEcran(s, '25%');
+  assert.equal(d.action, 'CHECKER');
+  assert.ok(d.equite > .28 && d.equite < .35);
+  assert.deepEqual(d.variantes.map(v => v.action), ['CHECKER', 'CHECKER']);
+  assert.match(d.raisons.join(' '), /Petite paire.*10,6 %.*37,5 %/);
+});
+
+test('la lecture rapide ignore les images vides ou sans table', async () => {
+  const { lirePokerMaster } = await import('../web/poker-master.js');
+  const data = new Uint8ClampedArray(1280*720*4);
+  for (const valeur of [0,255]) {
+    data.fill(valeur);
+    assert.equal(lirePokerMaster({width:1280,height:720,data}), null);
+  }
+});
+
+test('rivière · suivi de 31 dans 91 contre un seul adversaire', () => {
+  const s = lireEcran({
+    etat: 'decision', main:['3d','9c'], tableau:['7d','Qh','3s','5h','2c'],
+    pot:91, aSuivre:31, adversaires:1, unite:'jetons', actions:['fold','call'],
+  });
+  const d = conseillerEcran(s, '25%');
+  assert.equal(d.equiteRequise, 31/122);
+  assert.match(d.raisons.join(' '), /bluffs/);
+});
+
+test('la vérification Python exige plusieurs lectures du même montant', async () => {
+  const { verifierChiffres } = await import('../web/poker-master.js');
+  const controle = [{ champ:'pot', masques:[], debut:0 }];
+  await assert.rejects(verifierChiffres(controle, {pot:91}, async () => ({count:2,cuts:[]})), /non confirmé/);
+});
