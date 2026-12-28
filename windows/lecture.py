@@ -1,4 +1,4 @@
-"""Contrôle des montants par segmentation géométrique de plusieurs masques."""
+"""Segmentation des montants et contrôle des symboles sur masques binaires."""
 import json
 import sys
 from statistics import median
@@ -43,8 +43,52 @@ def segments(rows):
     return spans
 
 
+# Largeur moyenne sur douze bandes de haut en bas (masque 20 x 24).
+# Les symboles sont déjà séparés et redressés par le lecteur de contours.
+# Selon la police, les lobes du trèfle sont plus ou moins hauts et les
+# bords du carreau sont droits ou incurvés. Comparer les familles et non
+# deux variantes d'une même famille lors du contrôle de la marge.
+PROFILS = {
+    'c': [(5, 9, 10, 10, 9, 14, 18, 20, 19, 16, 10, 4),
+          (6, 10, 10, 12, 18, 19, 19, 17, 9, 5, 8, 8)],
+    's': [(3, 6, 9, 14, 16, 18, 19, 20, 17, 8, 5, 6),
+          (2, 5, 8, 16, 18, 19, 20, 20, 18, 8, 7, 7)],
+    'h': [(8, 16, 19, 20, 19, 18, 16, 13, 11, 8, 5, 2)],
+    'd': [(2, 5, 8, 11, 14, 18, 18, 14, 11, 8, 5, 2),
+          (4, 6, 8, 12, 17, 19, 19, 17, 13, 10, 6, 4)],
+}
+
+
+def famille(mask):
+    if not isinstance(mask, str) or len(mask) != 480 or set(mask) - {'0', '1'}:
+        return None
+    lignes = [mask[i:i+40].count('1') / 2 for i in range(0, 480, 40)]
+    # Un rectangle rogné ou un chiffre asymétrique ne constitue pas un signe.
+    gauche = sum(mask[i:i+10].count('1') for i in range(0, 480, 20))
+    if abs(2*gauche-mask.count('1')) > 58:
+        return None
+    def distance(profil):
+        return sum(abs(a-b) for a, b in zip(lignes, profil))
+
+    scores = sorted((min(map(distance, variantes)), nom) for nom, variantes in PROFILS.items())
+    if scores[0][0] > 28 or scores[1][0] - scores[0][0] < 6:
+        return None
+    return scores[0][1]
+
+
+def confirmer(groupe):
+    if not isinstance(groupe, list) or not 1 <= len(groupe) <= 8:
+        return None
+    votes = [s for mask in groupe if (s := famille(mask))]
+    return votes[0] if len(votes) >= 3 and len(set(votes)) == 1 else None
+
+
 def analyse(request):
     masks = request["masks"]
+    if request.get('type') == 'symboles':
+        if not isinstance(masks, list) or not 1 <= len(masks) <= 7:
+            raise ValueError()
+        return {'id': request.get('id'), 'symboles': [confirmer(g) for g in masks]}
     if not 1 <= len(masks) <= 8:
         raise ValueError()
     cuts = []

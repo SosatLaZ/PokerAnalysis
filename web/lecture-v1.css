@@ -26,6 +26,7 @@ body {padding-top:12px}
 #vue-ecran #ecran-debut:disabled {display:none}
 #ecran-statut {padding:10px 12px;background:var(--tapis-doux);border-radius:8px}
 #ecran-statut::before {content:'●';margin-right:7px}
+#vue-ecran #ecran-statut[data-attente] {color:#ffd182;background:#382c1e}
 .v-label,.v-etapes {font:600 .71rem var(--police-chiffres);text-transform:uppercase;letter-spacing:.045em;color:var(--discret)}
 .v-etapes {display:grid;grid-template-columns:repeat(4,1fr);gap:5px;text-align:center}
 .v-etapes span {padding:3px 0 8px;border-bottom:3px solid var(--trait)}

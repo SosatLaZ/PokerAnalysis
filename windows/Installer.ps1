@@ -26,7 +26,7 @@ Expand-Archive $zip -DestinationPath "$stage\sdk"
 $lib = "$stage\sdk\lib\net462"
 $bin = "$stage\bin"
 New-Item -ItemType Directory "$bin\app" -Force | Out-Null
-Write-Host 'Python local pour la lecture des chiffres'
+Write-Host 'Python local pour la lecture des chiffres et symboles'
 $python = Join-Path $stage 'python.zip'
 Invoke-WebRequest -UseBasicParsing 'https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip' -OutFile $python
 if ((Get-FileHash $python).Hash -ne '9E35319BFFEDAB8B36AD44D8F377CB4F1733BCEC257A0B6D04D94F01486DDB38') { throw 'Archive Python invalide.' }

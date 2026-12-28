@@ -36,6 +36,10 @@ le conseil au-dessus des autres fenêtres. **Arrêter le partage** libère le fl
 
 Le lecteur examine les deux cartes droites ou inclinées et superposées, ainsi que
 les cartes communes droites. Il distingue les familles par la forme des symboles.
+Sur les cartes en éventail ou avec deux symboles, il isole le petit signe du coin
+et sépare le grand dessin. Le Python intégré compare les contours à plusieurs
+seuils de contraste sur cet appareil. Il peut compléter un signe manquant si le
+rang est lisible et les formes concordent. Un désaccord suspend la décision.
 L’affichage utilise le vert pour ♣, le bleu pour ♦, le rouge pour ♥ et le noir pour ♠.
 Un autre thème peut modifier la géométrie des coins et empêcher la lecture.
 
@@ -44,13 +48,19 @@ sous leur libellé. Le lecteur compare les centres des boutons, y compris quand
 un seul porte un prix. Si un chiffre manque sous un libellé reconnu, il agrandit
 localement la zone et compare trois variantes de contraste. Deux lectures
 concordantes au minimum sont nécessaires, sans montant concurrent.
+Sur le flop et les rues suivantes, le pot peut aussi être identifié par une pile
+de jetons juste au-dessus du tableau. Un bouton « Fold » grisé est écarté si
+« Check » et « Bet » sont clairement actifs. En cas de doute, le lecteur attend.
 Le calibrage local conserve les décalages entre les libellés et les nombres
 après deux lectures directes concordantes. Seule la géométrie est enregistrée.
 Les annonces de blindes à venir sont écartées. La lecture
 locale attend deux images concordantes avant la première recommandation.
 En cas de doute sur le prix, les cartes peuvent rester visibles sans conseil.
 Deux images identiques confirmées évitent de relancer inutilement la reconnaissance
-pendant 1,2 seconde. La vidéo figée fait expirer l’action après 2,2 secondes.
+pendant 1,2 seconde. Le décompte reconnu dans l’en-tête est exclu de la
+comparaison. La vidéo figée fait expirer l’action après 2,2 secondes.
+Le diagnostic reste affiché pendant la vérification de la deuxième image.
+Une fin de main reconnue retire le résultat et réinitialise le suivi du coup.
 
 Après détection, la recherche commence autour des cartes et revient à toute la
 surface partagée si la table bouge ou change de taille. Le fil du coup indique
@@ -210,5 +220,5 @@ bin/poker.js  la ligne de commande
 index.html    interface en direct et modules web/
 scripts/      serveur local, génération du classement
 exemples/     une session fictive pour essayer l'analyse
-test/         node --test
+test/         node --test et python -I test/test_lecture.py
 ```

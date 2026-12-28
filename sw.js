@@ -8,6 +8,7 @@ const fichiers = [
   './web/twister-direct.js',
   './web/eventail.js',
   './web/calibrage.js',
+  './web/indices.js',
   './web/lecture-v1.css',
   './web/lecture-v1.js',
   './web/apprentissage.js',

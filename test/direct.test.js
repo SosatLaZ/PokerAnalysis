@@ -2,13 +2,109 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { repererEventails } from '../web/eventail.js';
 import { apprendreDisposition, consensus, creerCalibrage, zonesDeReprise } from '../web/calibrage.js';
-import { avancerMain, blindesCourantes, horloges, localiserTwister, lireTwister } from '../web/twister-direct.js';
+import {
+  avancerMain,
+  blindesCourantes,
+  horloges,
+  localiserTwister,
+  lireTwister,
+  memesPixels,
+  verifierSymboles,
+} from '../web/twister-direct.js';
+import { filtrerBoutons, zoneJetons } from '../web/indices.js';
 
 const zone = { main: ['Kc', 'Qd'], tableau: [], heroY: 500, echelle: 100, centre: 550 };
 const mot = (t, x, y, w = 54) => ({ t, x, y, w, h: 20 });
 test('seul le compte à rebours en haut peut être écarté du contrôle de mouvement', () => {
   const mots = [mot('00:34', 940, 32), mot('20/40', 930, 80), mot('45', 460, 280), mot('00:12', 800, 510)];
-  assert.deepEqual(horloges(mots, 1100, 700), [{ x: 938, y: 30, w: 58, h: 24 }]);
+  assert.deepEqual(horloges(mots, 1100, 700), [{ x: 934, y: 29, w: 66, h: 26 }]);
+  assert.deepEqual(horloges([...mots, mot('20', 996, 32)], 1100, 700), []);
+});
+test('une horloge scindée ne masque aucun changement de mise, même sur un pixel', () => {
+  const temps = horloges([mot('01', 900, 30, 22), mot(':21', 925, 30, 37), mot('15', 900, 73, 30)], 1100, 700);
+  assert.equal(temps.length, 1);
+  const a = new Uint32Array(1100 * 700),
+    b = a.slice();
+  b[40 * 1100 + 930] = 1;
+  b[40 * 1100 + 966] = 1;
+  assert.ok(memesPixels(a, b, 1100, temps));
+  b[75 * 1100 + 910] = 1;
+  assert.ok(!memesPixels(a, b, 1100, temps));
+  assert.deepEqual(horloges([mot(':21', 925, 30, 37)], 1100, 700), []);
+});
+
+test('Python complète un symbole illisible, avec contrôle du résultat et des doublons', async () => {
+  let appels = 0;
+  const suivi = {
+    verifier: async (masques, type) => {
+      appels++;
+      assert.equal(type, 'symboles');
+      return { symboles: ['c', 'h', 'c', 'h', 'd'] };
+    },
+  };
+  const image = () => ({
+    main: ['7?', '2h'],
+    tableau: ['Jc', '7h', 'J?'],
+    preuves: Array.from({ length: 5 }, () => ({ masques: ['010'] })),
+  });
+  const a = image();
+  await verifierSymboles(a, suivi);
+  assert.deepEqual(a.main, ['7c', '2h']);
+  assert.deepEqual(a.tableau, ['Jc', '7h', 'Jd']);
+  assert.equal(suivi.controles, 5);
+  const b = image();
+  b.preuves[0].indice = 's';
+  await assert.rejects(verifierSymboles(b, suivi), /contradictoire/);
+  assert.equal(appels, 1);
+  await assert.rejects(verifierSymboles({ ...image(), main: ['7s', '2h'] }, suivi), /contradictoire/);
+  await assert.rejects(verifierSymboles({ ...image(), main: ['J?', '2h'] }, suivi), /double/);
+  await assert.rejects(
+    verifierSymboles(image(), { verifier: async () => ({ symboles: Array(5).fill(null) }) }),
+    /incomplet/,
+  );
+});
+
+test('un bouton Fold grisé à côté de Check et Bet est inactif uniquement si le contraste est net', () => {
+  const mots = [mot('Spin', 100, 20), mot('Fold', 600, 620), mot('Check', 720, 620), mot('Bet', 850, 620)];
+  const gris = (m) => (m.t === 'Fold' ? 125 : 250);
+  const flop = { ...zone, tableau: ['Jc', '7h', 'Jd'], potJetons: 60 };
+  assert.equal(lireTwister(flop, filtrerBoutons(gris, mots, flop)).aSuivre, 0);
+  assert.throws(
+    () =>
+      lireTwister(
+        flop,
+        filtrerBoutons(() => 245, mots, flop),
+      ),
+    /boutons/,
+  );
+  const conflit = [...mots, mot('Call', 950, 620)];
+  assert.equal(filtrerBoutons(gris, conflit, flop), conflit);
+  assert.throws(
+    () => lireTwister({ ...flop, finPossible: true }, [mot('gagne avec carré', 425, 425)]),
+    /Main terminée/,
+  );
+  assert.throws(() => lireTwister({ ...flop, finPossible: true }, mots), /masqué/);
+});
+
+test('un nombre isolé ou deux groupes de texte ne sont pas un pot illustré', () => {
+  const zoneFlop = { ...zone, tableau: ['Jc', '7h', 'Jd'], bordTableau: -2 };
+  let pile = false;
+  const ctx = {
+    canvas: { width: 1100, height: 700 },
+    getImageData(x, y, w, h) {
+      const data = new Uint8ClampedArray(w * h * 4);
+      for (let i = 12; i < 28; i++)
+        for (let j = 135; j < 185; j++) {
+          const icone = j < 150 && (!pile || i < 21 || (j - 135) % 4 === 0);
+          if (icone || j >= 165) data.fill(255, 4 * (i * w + j), 4 * (i * w + j + 1));
+        }
+      return { data };
+    },
+  };
+  assert.equal(zoneJetons(ctx, zoneFlop), null);
+  pile = true;
+  assert.ok(zoneJetons(ctx, zoneFlop));
+  assert.equal(zoneJetons(ctx, zone), null);
 });
 const table = [
   mot('Twister', 20, 30),

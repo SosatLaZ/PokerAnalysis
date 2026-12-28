@@ -106,7 +106,7 @@ export function brancherEcran() {
     format.disabled = mode.value==='twister';
     manuel.closest('details').hidden = mode.value==='twister';
     $('ecran-guide').textContent = mode.value==='twister'
-      ? 'Une seule table en jetons, cartes claires en bas. Affiche le pot et les boutons en entier. Lecture locale Windows.'
+      ? 'Une seule table en jetons, cartes claires en bas. Garde le pot et les boutons visibles. Lecture locale avec Windows et Python.'
       : mode.value === 'ia'
       ? 'Calcul local. Seuls les bandeaux des joueurs sont lus par Ollama.'
       : mode.value === 'vision' ? 'Ollama local reçoit toute la surface partagée. Lecture lente et expérimentale. Vérifie les cartes.' : aide;
@@ -125,12 +125,13 @@ export function brancherEcran() {
     const cle = JSON.stringify([texte,lu]);
     if (cle === apercu) return;
     apercu = cle;
-    titre.replaceChildren(lu ? 'Cartes détectées' : actif ? 'Lecture de la table' : 'En attente du partage');
+    const finDeMain = /^Main terminée/.test(texte);
+    titre.replaceChildren(finDeMain ? 'Main terminée' : lu ? 'Cartes détectées' : actif ? 'Lecture de la table' : 'En attente du partage');
     if (lu) {
       titre.append(cartesEnLigne(lu.slice(0,2)));
       if (lu.length > 2) titre.append(cartesEnLigne(lu.slice(2)));
     }
-    aideDirect.textContent = texte || aideInitiale;
+    aideDirect.textContent = finDeMain ? 'Le partage reste actif. La prochaine main sera lue automatiquement.' : texte || aideInitiale;
   }
   let session, minuterie, expiration, candidat, affiche, derniereImage, suivi;
   let profil, tableDetectee, prochaineIA, lectureIA;
@@ -179,6 +180,7 @@ export function brancherEcran() {
     manuel.value = '';
     session = null;
     suivi = null;
+    delete statut.dataset.attente;
     fil.textContent = '';
     afficherAttente();
     if (rappel != null) video.cancelVideoFrameCallback(rappel);
@@ -260,13 +262,23 @@ export function brancherEcran() {
       const s = await analyserTwister(canvas,ctx,signal,undefined,video,zone=>{lecture=zone;},suivi)
         .catch(e=>{
           if (!signal.aborted) {
-            if (suivi.main && /main ou situation/.test(e.message)) {
+            if (/^Main terminée/.test(e.message)) {
+              if (suivi.main) numero++;
+              if (!suivi.terminee) memoire.actualiser(null);
+              suivi.terminee=true;
               suivi.main=null;
-              numero++;
+              suivi.repere=null;
+              suivi.absence=null;
+              suivi.contours=null;
+              lecture=null;
             }
+            if (lecture) suivi.terminee=false;
             fil.textContent=suivi.main ? 'Suivi actif · En attente de la suite du coup' : '';
             if (!lecture && suivi.repere && !suivi.absence) suivi.absence=performance.now();
             if (/mouvement|modifiée|trop lent/.test(e.message)) lecture=null;
+            if (suivi.terminee && /^Recherche des deux cartes/.test(e.message)) {
+              e=Error('Main terminée · En attente de la prochaine distribution');
+            }
             afficherAttente(e.message,lecture);
             qualite.textContent='';
             infoProfils.textContent='';
@@ -280,13 +292,15 @@ export function brancherEcran() {
       }
       meta.lectureMs=Date.now()-date.getTime();
       const c=s.contexteTwister;
-      qualite.textContent = [meta.largeur+' × '+meta.hauteur,meta.lectureMs+' ms',suivi.reprise?'Montants relus par zone':'',c.position,
+      qualite.textContent = [meta.largeur+' × '+meta.hauteur,meta.lectureMs+' ms',
+        suivi.controles?'Python · '+suivi.controles+' symboles vérifiés':'',suivi.reprise?'Montants relus par zone':'',c.position,
         c.bb ? 'Blindes '+c.pb+'/'+c.bb : '', c.stack ? 'Effectif '+c.stack : ''].filter(Boolean).join(' · ');
       if (suivi.absence && performance.now()-suivi.absence>3000 && s.tableau.length===0 && suivi.main) {
         suivi.main=null;
         numero++;
       }
       suivi.absence=null;
+      suivi.terminee=false;
       return confirmer(s,date,signal,null);
     }
     const analyse = { controles: [] };
@@ -366,7 +380,8 @@ export function brancherEcran() {
       candidat = cle;
       afficherAttente('Confirmation sur une deuxième image…',
         {main:s.main.map(nomCarte), tableau:s.tableau.map(nomCarte)});
-      statut.textContent = 'Table détectée · Confirmation des cartes…';
+      // Garder le diagnostic visible jusqu'à la seconde image concordante.
+      if (master || !statut.dataset.attente) statut.textContent = 'Table détectée · Confirmation des cartes…';
       return;
     }
     if (affiche !== cle) {
@@ -383,6 +398,7 @@ export function brancherEcran() {
       }
       afficher(s, date);
       affiche = cle;
+      delete statut.dataset.attente;
       statut.textContent = (!master ? 'Twister · OCR Windows' : window.pokerDesktop ? 'Local · Python' : 'Poker Master') +
         ' · Confirmé sur deux images';
     }
@@ -390,7 +406,7 @@ export function brancherEcran() {
     expiration = setTimeout(() => {
       effacer();
       candidat = null;
-      if (suivi) suivi.png=null;
+      if (suivi) suivi.pixels=null;
       fil.textContent='';
       afficherAttente('Flux interrompu. Attente d’une image récente…');
       statut.textContent = 'Lecture interrompue · En attente d’une image récente';
@@ -448,14 +464,16 @@ export function brancherEcran() {
       if (signal.aborted) return;
       lectureIA?.abort();
       effacer();
-      if (suivi) suivi.png=null;
+      if (suivi) suivi.pixels=null;
       if (/Coup incohérent/.test(e.message)) afficherAttente(e.message);
       if (mode.value!=='twister' || video.readyState < 2 || video.srcObject?.getVideoTracks()[0]?.muted)
         afficherAttente(e.message);
       chrono = chronometre();
       $('ecran-rythme').textContent = '';
       candidat = null;
-      statut.textContent = 'Partage actif · ' + e.message;
+      if (mode.value==='twister') statut.dataset.attente='oui';
+      const message='Partage actif · ' + e.message;
+      if (statut.textContent!==message) statut.textContent=message;
     } finally {
       if (!signal.aborted) minuterie = setTimeout(() => lire(signal), mode.value==='twister' && candidat ? 100 : 180);
     }
@@ -490,9 +508,10 @@ export function brancherEcran() {
       video.srcObject = flux;
       flux.getVideoTracks()[0].onended = () => { if (!signal.aborted) arreter(); };
       statut.textContent = 'Partage actif · Initialisation…';
-      suivi = {changement:()=>{
+      suivi = {verifier:window.pokerDesktop?segmenter:null,changement:()=>{
         if (affiche) {
           effacer();
+          statut.textContent='Partage actif · Vérification de la nouvelle image…';
           afficherAttente('Changement détecté · Vérification des montants…');
         }
       }};

@@ -1,7 +1,7 @@
 let numero = 0;
 
-// Le processus Windows reçoit des masques binaires des chiffres, jamais le bureau.
-export function segmenter(masks) {
+// Le processus Windows reçoit des masques binaires, jamais le bureau.
+export function segmenter(masks, type = 'chiffres') {
   const id = ++numero;
   return new Promise((resolve, reject) => {
     const hote = window.chrome.webview;
@@ -19,7 +19,7 @@ export function segmenter(masks) {
       reject(Error('Python ne répond pas · Relance Poker Analysis'));
     }, 2000);
     hote.addEventListener('message', reponse);
-    hote.postMessage({ masks, id });
+    hote.postMessage({ masks, id, type });
   });
 }
 

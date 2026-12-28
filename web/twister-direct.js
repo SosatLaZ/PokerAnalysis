@@ -1,8 +1,9 @@
 import { objets, carteSurImage } from './poker-master.js';
 import { lireEcran } from '../src/analyse/ecran.js';
 import { conseilTwister } from '../src/analyse/twister.js';
-import { repererEventails, lireEventail } from './eventail.js';
+import { repererEventails, lireEventail, lireFaceDouble } from './eventail.js';
 import { apprendreDisposition, creerCalibrage, relireMontants, zonesDeReprise } from './calibrage.js';
+import { filtrerBoutons, luminosite, relireTitre, zoneJetons } from './indices.js';
 
 let id = 0;
 export function reconnaitreTexte(ocr, signal) {
@@ -28,7 +29,8 @@ export function reconnaitreTexte(ocr, signal) {
 
 // Recherche géométrique sans coordonnées absolues, face claire et symboles
 // au centre ou dans le coin. Un seul couple de cartes privées est accepté.
-export function localiserTwister(im) {
+export function localiserTwister(im, verifier = false) {
+  const preuves = verifier ? [] : undefined;
   const rects = objets(im);
   const eventails = repererEventails(im, rects);
   const faces = rects.filter((c) => c.type === 1 && c.w >= 32 && c.w / c.h > 0.54 && c.w / c.h < 0.84);
@@ -55,18 +57,42 @@ export function localiserTwister(im) {
   const haut = lignes.filter(
     (l) => l !== main && l[0].y < y - 0.65 * h && l[0].y > y - 4.2 * h && l.some((c) => Math.abs(c.x - x) < 2.7 * h),
   );
+  // Deux faces claires séparées d'une autre par un emplacement grisé
+  // peuvent être les cartes gagnantes du tableau à l'abattage.
+  if (
+    main &&
+    lignes.some(
+      (l) =>
+        l !== main &&
+        l.some((c) => Math.abs(c.y - y) < 0.2 * h && Math.abs(c.h - h) < 0.2 * h && Math.abs(c.x - x) < 4.2 * h),
+    )
+  ) {
+    return cadrer(im, { x, y, h, main: [], tableau: [], finPossible: true });
+  }
   if (haut.length > 1 || (haut.length && ![3, 4, 5].includes(haut[0].length)))
     throw Error('Cartes communes incomplètes');
-  const lire = (c) => {
+  const lire = (c, i) => {
+    const preuve = preuves && { rangs: [], masques: [] };
+    const double = lireFaceDouble(im, c, preuve);
+    if (double) {
+      if (preuves) preuves[haut[0]?.includes(c) ? i + 2 : i] = preuve;
+      return double;
+    }
     try {
       return carteSurImage(im, c);
     } catch {
-      return carteSurImage(im, c, true);
+      try {
+        return carteSurImage(im, c, true);
+      } catch {
+        throw Error((haut[0]?.includes(c) ? 'Tableau' : 'Main') + ' · Carte ' + (i + 1) + ' illisible');
+      }
     }
   };
   return cadrer(im, {
-    main: eventail ? lireEventail(im, eventail) : main.map(lire),
+    main: eventail ? lireEventail(im, eventail, preuves) : main.map(lire),
     tableau: (haut[0] || []).map(lire),
+    preuves,
+    bordTableau: haut.length ? (haut[0][0].y - haut[0][0].h / 2 - y) / h : null,
     h,
     x,
     y,
@@ -99,7 +125,7 @@ export function suivreTable(canvas, ctx, suivi) {
     const w = Math.min(canvas.width - gauche, Math.ceil(r.x + 4 * r.h) - gauche);
     const h = Math.min(canvas.height - top, Math.ceil(r.y + 1.6 * r.h) - top);
     try {
-      const z = localiserTwister(ctx.getImageData(gauche, top, w, h));
+      const z = localiserTwister(ctx.getImageData(gauche, top, w, h), !!suivi?.verifier);
       const x = z.x + gauche,
         y = z.y + top;
       if (Math.hypot(x - r.x, y - r.y) < 0.45 * r.h && Math.abs(z.h - r.h) < 0.1 * r.h && z.incline === r.incline)
@@ -108,12 +134,42 @@ export function suivreTable(canvas, ctx, suivi) {
       /* Carte masquée, zoom ou déplacement. Réessayer sur toute la surface. */
     }
   }
-  if (!zone) zone = localiserTwister(ctx.getImageData(0, 0, canvas.width, canvas.height));
+  if (!zone) zone = localiserTwister(ctx.getImageData(0, 0, canvas.width, canvas.height), !!suivi?.verifier);
   if (suivi) {
     const { x, y, h, incline } = zone;
     suivi.repere = { x, y, h, incline, largeur: canvas.width, hauteur: canvas.height };
   }
   return zone;
+}
+
+export async function verifierSymboles(zone, suivi) {
+  if (!zone.preuves?.length) return;
+  const indices = zone.preuves.map((p) => p?.indice);
+  const masques = Array.from(zone.preuves, (p) => p?.masques || []);
+  delete zone.preuves;
+  const cle = JSON.stringify(masques);
+  if (suivi.contours?.cle !== cle) {
+    const { symboles } = await suivi.verifier(masques, 'symboles');
+    if (!Array.isArray(symboles) || symboles.length !== masques.length)
+      throw Error('Vérification Python indisponible');
+    suivi.contours = { cle, symboles };
+  }
+  const cartes = [...zone.main, ...zone.tableau];
+  let controles = 0;
+  for (const [i, s] of suivi.contours.symboles.entries()) {
+    const c = cartes[i];
+    if (!c) continue;
+    if (s && /^[cdhs]$/.test(s)) {
+      if ((c[1] !== '?' && c[1] !== s) || (indices[i] && indices[i] !== s))
+        throw Error('Symbole contradictoire · Nouvelle lecture');
+      cartes[i] = c[0] + s;
+      controles++;
+    } else if (c[1] === '?') throw Error('Symbole incomplet · Nouvelle lecture');
+  }
+  if (new Set(cartes).size !== cartes.length) throw Error('Carte en double · Nouvelle lecture');
+  zone.main = cartes.slice(0, 2);
+  zone.tableau = cartes.slice(2);
+  suivi.controles = controles;
 }
 
 // N'accepter que les extensions du tableau déjà confirmé. Ne jamais
@@ -133,17 +189,52 @@ export function avancerMain(precedent, s) {
 // Ignorer uniquement les chiffres d'une horloge identifiée par l'OCR dans
 // l'en-tête. Les blindes, les sièges et les boutons restent contrôlés.
 export function horloges(mots, largeur, hauteur) {
-  return mots
-    .filter(
-      (m) =>
-        /^\d{1,2}:\d{2}$/.test(m.t) && m.y + m.h < hauteur * 0.25 && m.w < largeur * 0.14 && m.h < hauteur * 0.07,
+  const entete = mots.filter((m) => m.y + m.h < hauteur * 0.25 && m.w < largeur * 0.14 && m.h < hauteur * 0.07);
+  const rects = [];
+  for (const m of entete) {
+    let debut = m;
+    if (/^:[0-5]\d$/.test(m.t)) {
+      const minutes = entete.filter(
+        (n) =>
+          /^\d{1,2}$/.test(n.t) &&
+          Math.abs(n.y - m.y) < 0.25 * m.h &&
+          n.x + n.w <= m.x + 1 &&
+          m.x - n.x - n.w < m.h * 0.4,
+      );
+      if (minutes.length !== 1) continue;
+      debut = minutes[0];
+    } else if (!/^\d{1,2}:[0-5]\d$/.test(m.t)) continue;
+    // L'OCR encadre l'encre du chiffre 1 plus étroitement que celle du 0.
+    // Prévoir ce débordement sans recouvrir un autre mot de l'en-tête.
+    const dx = Math.ceil(m.h * 0.3),
+      dy = Math.ceil(m.h * 0.15);
+    const x = Math.floor(debut.x) - dx,
+      y = Math.floor(Math.min(debut.y, m.y)) - dy;
+    const w = Math.ceil(m.x + m.w) - x + dx,
+      h = Math.ceil(Math.max(m.y + m.h, debut.y + debut.h)) - y + dy;
+    if (
+      entete.some(
+        (n) =>
+          n !== m && n !== debut && n.x < x + w && n.x + n.w > x && n.y < y + h && n.y + n.h > y && /\d/.test(n.t),
+      )
     )
-    .map((m) => ({
-      x: Math.floor(m.x) - 2,
-      y: Math.floor(m.y) - 2,
-      w: Math.ceil(m.w) + 4,
-      h: Math.ceil(m.h) + 4,
-    }));
+      continue;
+    if (w < largeur * 0.14 + 2 * dx) rects.push({ x, y, w, h });
+  }
+  return rects;
+}
+
+// Comparaison exacte, sans compresser toute la table en PNG à chaque trame.
+// Les seules différences admises sont dans une horloge déjà localisée.
+export function memesPixels(a, b, largeur, temps = []) {
+  if (!a || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] === b[i]) continue;
+    const x = i % largeur,
+      y = Math.floor(i / largeur);
+    if (!temps.some((t) => x >= t.x && x < t.x + t.w && y >= t.y && y < t.y + t.h)) return false;
+  }
+  return true;
 }
 
 function lignesTexte(mots) {
@@ -330,7 +421,10 @@ export function lireTwister(zone, mots, reperes) {
   if (!zone.tableau.length && /\b(flop|turn|river|riviere|tournant)\b/.test(texte))
     throw Error('Tableau manquant · Conseil suspendu');
   const actions = bas.map((l) => l.t).join(' ');
-  if (/main suivante|next hand|showdown|pot annexe|side pot|remporte|gagne avec|sit out|attente de/.test(texte))
+  if (/main suivante|next hand|showdown|remporte|gagne avec|wins with/.test(texte))
+    throw Error('Main terminée · En attente de la prochaine distribution');
+  if (zone.finPossible) throw Error('Tableau partiellement masqué · En attente de la prochaine image');
+  if (/pot annexe|side pot|sit out|attente de/.test(texte))
     throw Error('Fin de main ou situation non prise en charge');
   if (
     /[€$]|\d[.,]\d|\d\s*bb\b/.test(actions) ||
@@ -365,7 +459,8 @@ export function lireTwister(zone, mots, reperes) {
   const zonePot = jeu.filter((l) => !raccourcis(l, zone));
   const pot =
     unique(zonePot, /\bpot(?: total)?\s*[:=]?\s*(\d+)\b(?![.,]\d|\s*bb\b|\s+\d{3}\b)/g) ??
-    montantAligne(zonePot, 'Pot', /\bpot\b/, zone.echelle, reperes)?.valeur;
+    montantAligne(zonePot, 'Pot', /\bpot\b/, zone.echelle, reperes)?.valeur ??
+    zone.potJetons;
   const call = prixEnLigne ?? (check ? undefined : colonne?.valeur);
   if (fold && !call && /\b(suivre|payer|call)\b/.test(actions))
     throw Error('Prix à suivre illisible · Affiche le bas des boutons en entier');
@@ -444,21 +539,19 @@ export function lireTwister(zone, mots, reperes) {
 
 export async function analyserTwister(canvas, ctx, signal, ocr = reconnaitreTexte, video, detecte, suivi) {
   const zone = suivreTable(canvas, ctx, suivi);
-  detecte?.(zone);
+  if (suivi) suivi.controles = 0;
+  await verifierSymboles(zone, suivi);
+  if (signal?.aborted) throw signal.reason;
+  if (!zone.finPossible) detecte?.(zone);
   const image = document.createElement('canvas');
   const k = Math.min(1.7, 1750 / zone.w, 1350 / zone.hauteur);
   image.width = Math.round(zone.w * k);
   image.height = Math.round(zone.hauteur * k);
-  const dessin = image.getContext('2d');
+  const dessin = image.getContext('2d', { willReadFrequently: true });
   dessin.drawImage(canvas, zone.gauche, zone.top, zone.w, zone.hauteur, 0, 0, image.width, image.height);
   const largeur = image.width,
     hauteur = image.height;
-  const png = image.toDataURL('image/png').split(',')[1];
-  const sansHorloge = (rects) => {
-    if (!rects?.length) return null;
-    for (const t of rects) dessin.clearRect(t.x, t.y, t.w, t.h);
-    return image.toDataURL('image/png');
-  };
+  const pixels = suivi && new Uint32Array(dessin.getImageData(0, 0, largeur, hauteur).data.buffer);
   // Réutiliser uniquement deux lectures déjà confirmées sur des pixels
   // identiques. La comparaison porte aussi sur les prix et les boutons.
   const cle = JSON.stringify([
@@ -472,30 +565,53 @@ export async function analyserTwister(canvas, ctx, signal, ocr = reconnaitreText
     largeur,
     hauteur,
   ]);
-  const identique = suivi && suivi.png === png && suivi.cle === cle;
+  const identique = suivi && suivi.cle === cle && memesPixels(suivi.pixels, pixels, largeur, suivi.horloges);
   if (identique && suivi.n >= 2 && performance.now() - suivi.instant < 1200) return structuredClone(suivi.situation);
   if (suivi && !identique) {
-    if (suivi.png && (suivi.cle !== cle || !suivi.fixe || sansHorloge(suivi.horloges) !== suivi.fixe))
-      suivi.changement?.();
-    suivi.png = null;
+    if (suivi.pixels) suivi.changement?.();
+    suivi.pixels = null;
   }
-  const mots = await ocr(png, signal);
-  const temps = horloges(mots, largeur, hauteur);
+  const png = image.toDataURL('image/png').split(',')[1];
+  const brut = await ocr(png, signal);
+  const temps = horloges(brut, largeur, hauteur);
   if (signal?.aborted) throw signal.reason;
   const cadre = { ...zone, centre: (zone.x - zone.gauche) * k, heroY: (zone.y - zone.top) * k, echelle: zone.h * k };
+  const mots = filtrerBoutons((m) => luminosite(dessin, m), brut, cadre);
   const reperes = {};
   const calibrage = suivi && (suivi.calibrage ??= creerCalibrage());
+  async function interpreter(lecture, mesures) {
+    try {
+      return lireTwister(cadre, lecture, mesures);
+    } catch (e) {
+      if (!/^Format incertain/.test(e.message)) throw e;
+      const complets = await relireTitre(canvas, cadre, lecture, ocr, signal);
+      if (signal?.aborted) throw signal.reason;
+      if (complets === lecture) throw e;
+      return lireTwister(cadre, complets, mesures);
+    }
+  }
   let situation,
     reprise = false;
   try {
-    situation = lireTwister(cadre, mots, reperes);
+    situation = await interpreter(mots, reperes);
   } catch (e) {
     if (!/^(Prix à suivre illisible|Pot illisible)/.test(e.message)) throw e;
     const zones = zonesDeReprise(calibrage, cadre, reperes);
+    const jetons = /^Pot illisible/.test(e.message) && !reperes.Pot ? zoneJetons(dessin, cadre) : null;
+    if (jetons) zones.push(jetons);
     const corriges = await relireMontants(image, zones, mots, ocr, signal);
     if (signal?.aborted) throw signal.reason;
     if (!corriges) throw e;
-    situation = lireTwister(cadre, corriges);
+    if (jetons) {
+      const valeur = corriges.pop().t;
+      const proches = mots.filter(
+        (m) =>
+          Math.abs(m.x + m.w / 2 - jetons.x) < jetons.h * 1.4 && Math.abs(m.y + m.h / 2 - jetons.y) < jetons.h * 0.65,
+      );
+      if (proches.some((m) => /\d/.test(m.t) && m.t !== valeur)) throw e;
+      cadre.potJetons = Number(valeur);
+    }
+    situation = await interpreter(corriges);
     reprise = true;
   }
   if (video && !signal.aborted) {
@@ -537,12 +653,10 @@ export async function analyserTwister(canvas, ctx, signal, ocr = reconnaitreText
     if (!reprise) apprendreDisposition(calibrage, cadre, reperes);
     else calibrage.precedents = {};
     const concorde = identique && JSON.stringify(suivi.situation) === JSON.stringify(situation);
-    if (temps.length) dessin.drawImage(canvas, zone.gauche, zone.top, zone.w, zone.hauteur, 0, 0, largeur, hauteur);
     Object.assign(suivi, {
       cle,
-      png,
+      pixels,
       horloges: temps,
-      fixe: sansHorloge(temps),
       n: concorde ? suivi.n + 1 : 1,
       situation: structuredClone(situation),
       instant: performance.now(),
