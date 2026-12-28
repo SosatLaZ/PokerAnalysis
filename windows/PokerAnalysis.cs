@@ -65,6 +65,20 @@ class PokerAnalysis : Form {
             await browser.AddScriptToExecuteOnDocumentCreatedAsync("window.pokerDesktop=true;");
             browser.WebMessageReceived += async (o,e) => {
                 if (!e.Source.StartsWith("https://localhost/index.html", StringComparison.Ordinal)) return;
+                var texte = e.WebMessageAsJson;
+                if (texte.StartsWith("{\"ocr\":", StringComparison.Ordinal) && texte.Length < 8100000) {
+                    var json = new System.Web.Script.Serialization.JavaScriptSerializer {MaxJsonLength=8100000};
+                    var message = json.Deserialize<System.Collections.Generic.Dictionary<string,string>>(texte);
+                    int identifiant;
+                    if (!Int32.TryParse(message["id"],out identifiant)) return;
+                    string mots = "null";
+                    try {
+                        mots = await System.Threading.Tasks.Task.Run(() => LectureWindows.Lire(message["ocr"]));
+                    } catch { }
+                    if (!IsDisposed && !view.IsDisposed)
+                        browser.PostWebMessageAsJson("{\"ocrId\":"+identifiant+",\"mots\":"+mots+"}");
+                    return;
+                }
                 if (e.WebMessageAsJson.StartsWith("{\"masks\":", StringComparison.Ordinal)) {
                     var result = await Segments(e.WebMessageAsJson);
                     if (!IsDisposed && !view.IsDisposed) browser.PostWebMessageAsJson("{\"segmentation\":" + result + "}");

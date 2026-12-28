@@ -368,7 +368,7 @@ header.entete > div { width: 100%; }
 #ecran-resultat:empty { display: none; }
 #vue-ecran .conseil { border-top: 4px solid var(--tapis); align-self: stretch; align-content: center; }
 #memoire-info:empty, #profils:empty { display: none; }
-</style></head><body>
+</style><link rel="stylesheet" href="web/lecture-v1.css"></head><body>
 
 <div class="page">
   <header class="entete">
@@ -389,6 +389,7 @@ header.entete > div { width: 100%; }
     </div>
     <nav class="onglets" aria-label="Outils">
       <a href="#entrainement" data-vue="entrainement">Entraînement</a>
+      <a href="#twister" data-vue="twister">Twister</a>
       <a href='#ecran' data-vue='ecran'>Écran</a>
       <a href="#decision" data-vue="decision">Suivre ou pas</a>
       <a href="#tapis" data-vue="tapis">Tapis ou pas</a>
@@ -425,17 +426,55 @@ header.entete > div { width: 100%; }
     </div>
   </section>
 
+  <section class="vue" id="vue-twister" hidden aria-label="Conseil Twister">
+    <div class="panneau">
+      <div class="v-enligne">
+        <b>Twister · Saisie rapide</b>
+        <button id="tw-reset" class="bouton-secondaire">Nouvelle main</button>
+      </div>
+      <div class="tw-fields">
+        <label class="champ">Table<select id="tw-type"><option value="3">3 joueurs</option><option value="2">Duel final</option></select></label>
+        <label class="champ">Ma position<select id="tw-pos"><option value="BTN">Bouton</option><option value="SB">Petite blinde</option><option value="BB">Grosse blinde</option></select></label>
+        <label class="champ">Petite blinde<input type="number" id="tw-pb" value="10" min="1"></label>
+        <label class="champ">Grosse blinde<input type="number" id="tw-bb" value="20" min="2"></label>
+        <label class="champ"><span id="tw-profondeur">Tapis effectif avant blindes</span><input type="number" id="tw-stack" value="500" min="1"></label>
+        <label class="champ">Style adverse estimé<select id="tw-style"><option value="solide">Standard</option><option value="prudent">Serré</option><option value="agressif">Agressif</option><option value="sans-peur">Très large</option></select></label>
+      </div>
+      <div class="tw-fields" id="tw-avant">
+        <label class="champ">Avant moi<select id="tw-ligne"></select></label>
+        <label class="champ">Relance à<input type="number" id="tw-total" min="1" value="60"></label>
+      </div>
+      <div class="tw-fields" id="tw-apres" hidden>
+        <label class="champ">Pot avec mise<input type="number" id="tw-pot" min="1"></label>
+        <label class="champ">À suivre<input type="number" id="tw-prix" min="0" value="0"></label>
+        <label class="champ">Adversaires en lice<select id="tw-n"><option>1</option><option>2</option></select></label>
+      </div>
+      <div class="tw-fields">
+        <label class="champ">Ma main<input type="text" id="tw-main" placeholder="As Kh" autocomplete="off"></label>
+        <label class="champ">Tableau<input type="text" id="tw-table" placeholder="Flop puis turn et rivière" autocomplete="off"></label>
+      </div>
+      <div id="tw-cartes" aria-label="Sélection des cartes"></div>
+      <p class="aide">Clique deux cartes puis celles du tableau. Reclique pour retirer. Montants en jetons. Utilise le plus petit tapis en jeu. Les valeurs initiales sont des exemples.</p>
+    </div>
+    <div class="panneau verdict-panneau">
+      <div id="tw-sortie" aria-live="polite"></div>
+      <p id="tw-ordre" class="aide"></p>
+      <p class="aide">Calcul local · Stratégie indicative en jetons. Modèle simplifié avec tapis effectifs identiques, sans ICM. Après le flop, première mise seulement, profils de suivi préflop supposés.</p>
+    </div>
+  </section>
   <section class="vue" id="vue-ecran" aria-label="Lecture de l’écran" hidden>
     <div class="panneau">
       <div class="groupe">
         <p class="etiquette">Lecture de table · Hold’em</p>
         <label class="champ">Mode de lecture
           <select id="ecran-mode">
-            <option value="rapide">Poker Master solo · Lecture rapide</option>
-            <option value="ia">Expérimental · Vision hybride + Ollama</option>
+            <option value="twister">Twister direct · Windows</option>
+            <option value="rapide">Local · Poker Master</option>
+            <option value="ia">Local + pseudos IA</option>
+            <option value="vision">Vision IA · Autre table</option>
           </select>
         </label>
-        <p class="aide" id="ecran-guide">Affiche les quatre sièges et les boutons de Poker Master. Les symboles sont reconnus par leur forme, même avec quatre couleurs. La lecture reste locale, sans Ollama. Les pseudos ne sont pas lus dans ce mode.</p>
+        <p class="aide" id="ecran-guide">Cartes et mises sur cet appareil. Pour les profils, confirme les pseudos ci-dessous.</p>
         <div class="ligne">
           <button class="bouton" id="ecran-debut">Partager mon écran</button>
           <button class="bouton-secondaire" id="ecran-fin" hidden>Arrêter le partage</button>
@@ -443,6 +482,7 @@ header.entete > div { width: 100%; }
         <p class="aide" id="ecran-statut" role="status">En attente du partage.</p>
         <p class="aide" id="ecran-profils" role="status"></p>
         <p class="aide" id="ecran-rythme"></p>
+        <p class="aide" id="ecran-mesures"></p>
       </div>
       <div class="ligne">
         <label class="champ">Format · Hold’em NL
@@ -463,32 +503,32 @@ header.entete > div { width: 100%; }
       </div>
       <p class="aide" id="format-info"></p>
       <details>
-        <summary>Poker Master · Confirmer les trois pseudos</summary>
+        <summary>Pseudos par siège</summary>
         <label class="champ">Gauche, haut, droite
           <input id="sieges-manuels" placeholder="Ada, Farid, Elena" autocomplete="off">
         </label>
-        <p class="aide">Facultatif. Vide ce champ si les sièges changent pour réactiver Ollama.</p>
+        <p class="aide">Facultatif. Vérifie cet ordre à chaque changement de joueur.</p>
       </details>
-      <label class="champ">Range supposée pour chaque adversaire
+      <label class="champ">Range par défaut
         <input id="ecran-range" type="text" value="25%" spellcheck="false">
       </label>
       <details id="configuration-vision">
-        <summary>Modèle de vision local</summary>
+        <summary>Réglages IA · Ollama</summary>
         <div class="groupe">
           <p class="aide" role="status" id="modele-etat">Qwen3-VL 2B Instruct · 1,9 Go</p>
           <button type="button" class="bouton-secondaire" id="modele-installer">Vérifier et installer le modèle si nécessaire</button>
         </div>
         <p class="aide">Sur Windows, Installer.cmd configure la vision. Pour une installation manuelle, installe <a href="https://ollama.com/download" target="_blank" rel="noreferrer">Ollama</a>, lance-le puis exécute <code>ollama pull qwen3-vl:2b-instruct</code> dans un terminal.</p>
       </details>
-      <p class="aide">Pour l’entraînement et les parties où l’assistance est autorisée. Vérifie les cartes et montants. L’estimation ignore les relances, les futures mises et le rake.</p>
+      <p class="aide">Entraînement et tables autorisées. Vérifie les montants. Hors mises futures et pots annexes.</p>
     </div>
     <div class="panneau conseil">
       <div id="ecran-resultat" aria-live="polite"></div>
       <div id="tendances"></div>
       <div class="apercu">
         <div class="dos-demo" aria-hidden="true"><span></span><span></span></div>
-        <strong>En attente d’une décision</strong>
-        <p class="aide">À ton tour, retrouve ici tes cartes, le tableau, ton équité et le détail du calcul.</p>
+        <strong>Prêt pour la prochaine main</strong>
+        <p class="aide">Partage une table complète ou explore une décision avec les cartes de démonstration.</p>
         <button class="bouton-secondaire" id="ecran-demo">Essayer une main d’exemple</button>
       </div>
     </div>
@@ -500,10 +540,11 @@ header.entete > div { width: 100%; }
         <button class="bouton-secondaire" id="effacer-vision">Supprimer cette session</button>
       </div>
       <div id="bilan-vision"></div>
-      <p class="aide">30 dernières sessions, jusqu’à 500 événements par session. Sans capture ni pseudo. Les conseils ne prouvent pas les actions jouées.</p>
+      <p class="aide" id="archive-info">Archive locale sans purge automatique, dans la limite du stockage disponible. L’export exclut les pseudos et les captures. Les conseils ne prouvent pas les actions jouées.</p>
     </div>
     <div class="panneau">
       <p class="etiquette">Mémoire des adversaires · <span id="nb-profils">0</span></p>
+      <div id="archive-joueur"></div>
       <label><input type="checkbox" id="adapter" checked> Adapter la range de chaque adversaire reconnu</label>
       <p class="aide">Une action visible par joueur et par rue. Après 20 folds, calls ou relances préflop observés, la range en % peut varier de 10 points au maximum. Les observations sont partielles. Les pseudos identiques sont regroupés sur cet appareil.</p>
       <div class="ligne">

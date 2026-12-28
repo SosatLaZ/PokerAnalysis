@@ -1,12 +1,14 @@
 import { memoireLocale } from './memoire.js';
 import { lirePokerMaster, verifierChiffres } from './poker-master.js';
 import { bandeaux, lireNoms, segmenter } from './hybride.js';
-import { $, el, chiffres, cartesEnLigne } from './ui.js';
+import { $, el, cartesEnLigne } from './ui.js';
+import { tableauDecision } from './lecture-v1.js';
+import { analyserTwister } from './twister-direct.js';
 import { pct, signe } from '../src/moteur/format.js';
 import { chronometre } from '../src/analyse/tendances.js';
 import { bilans } from './bilan.js';
 import { lireCarte, nomCarte } from '../src/moteur/cartes.js';
-import { consigne, formatEcran, lireEcran, conseillerEcran } from '../src/analyse/ecran.js';
+import { consigne, formatEcran, lireEcran, conseillerEcran, detecterBlindes } from '../src/analyse/ecran.js';
 
 const api = 'http://127.0.0.1:11434/api/';
 const model = 'qwen3-vl:2b-instruct';
@@ -90,22 +92,62 @@ export function brancherEcran(copier) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const mode = $('ecran-mode');
+  if (!window.pokerDesktop) {
+    mode.querySelector('[value=twister]').disabled=true;
+    mode.value='rapide';
+  }
   const aide = $('ecran-guide').textContent;
   mode.onchange = () => {
-    $('configuration-vision').open = mode.value === 'ia';
-    $('ecran-guide').textContent = mode.value === 'ia'
-      ? 'Sur Poker Master, Windows vérifie les chiffres avec Python et Ollama lit les pseudos en parallèle. Sur les autres tables, Ollama reçoit la surface partagée sans son.'
-      : aide;
+    if (mode.value==='twister') {
+      format.value='twister';
+      configurer('twister');
+    } else if (format.value==='twister') {
+      format.value='auto';
+      configurer('inconnu');
+    }
+    format.disabled = mode.value==='twister';
+    manuel.closest('details').hidden = mode.value==='twister';
+    $('ecran-guide').textContent = mode.value==='twister'
+      ? 'Partage une table en jetons entiers. Cartes claires en bas, pot et boutons visibles. OCR Windows local, sans envoi à Ollama.'
+      : mode.value === 'ia'
+      ? 'Calcul local. Seuls les bandeaux des joueurs sont lus par Ollama.'
+      : mode.value === 'vision' ? 'Ollama local reçoit toute la surface partagée. Lecture lente et expérimentale. Vérifie les cartes.' : aide;
   };
-  if (window.pokerDesktop) mode.value = 'ia';
   mode.onchange();
   const debut = $('ecran-debut'), fin = $('ecran-fin'), statut = $('ecran-statut');
   const sortie = $('ecran-resultat'), range = $('ecran-range');
   let session, minuterie, expiration, candidat, affiche, derniereImage;
-  let profil, tableDetectee, imagesSansTable, prochaineIA, lectureIA;
+  let profil, tableDetectee, prochaineIA, lectureIA;
+  const anonymes = new Map();
   const infoProfils = $('ecran-profils');
 
+  let avis, meta, trame, rappel, debutLecture;
+  const qualite = $('ecran-mesures');
+  async function secondAvis(donnees) {
+    avis?.abort();
+    avis = new AbortController();
+    const {prix,pot,equite,seuil,siElleSuit:suite,variantes:[serre,large]} = donnees;
+    const points = {
+      range:'Contre la sélection serrée, ton équité est de '+pct(serre.equite)+'. Contre la sélection large, elle atteint '+pct(large.equite)+'.',
+      prix:prix ? 'Payer '+prix+' pour un pot de '+pot+' demande '+pct(seuil)+' d’équité. Estimation de référence '+pct(equite)+'.' :
+        'Parole ne coûte rien. Une mise dépend des mains moins fortes qui peuvent suivre.',
+    };
+    if (suite) {
+      points.blinde='Si la grosse blinde complète de '+suite.complement+', ton équité estimée passe à '+pct(suite.equite)+' pour un seuil de '+pct(suite.seuil)+'. EV du call '+signe(suite.ev)+'.';
+      points.surrelance='Si tu paies puis abandonnes sur une surrelance, tu perds '+prix+' de plus. Teste cette fréquence avec les curseurs.';
+    }
+    if (donnees.tableau.length<5) points.futur='Des mises restent possibles. L’équité à l’abattage suppose que tu verras toutes les cartes.';
+    const choix = {type:'string',enum:Object.keys(points)};
+    const res = await requete('chat',AbortSignal.any([avis.signal,AbortSignal.timeout(60000)]),{
+      model,stream:false,options:{temperature:0,num_predict:60,num_ctx:2048},
+      format:{type:'object',properties:{priorite:choix,risque:choix},required:['priorite','risque'],additionalProperties:false},
+      messages:[{role:'system',content:'Choisis deux angles distincts à examiner pour cette main de Hold’em. Priorise la variable qui change le signe de l’EV du call. blinde signifie call adverse, surrelance signifie squeeze, futur signifie mises futures. JSON uniquement.'},
+        {role:'user',content:JSON.stringify(donnees)}]});
+    const {priorite,risque} = JSON.parse(res.message.content);
+    return [...new Set([priorite,risque])].filter(k=>Object.hasOwn(points,k)).map(k=>points[k]).join('\n');
+  }
   function effacer() {
+    avis?.abort();
     clearTimeout(expiration);
     affiche = null;
     sortie.replaceChildren();
@@ -120,6 +162,9 @@ export function brancherEcran(copier) {
     $('ecran-rythme').textContent = '';
     manuel.value = '';
     session = null;
+    if (rappel != null) video.cancelVideoFrameCallback(rappel);
+    trame = rappel = meta = null;
+    qualite.textContent = '';
     clearTimeout(minuterie);
     video.srcObject?.getTracks().forEach(t => t.stop());
     video.srcObject = null;
@@ -134,17 +179,18 @@ export function brancherEcran(copier) {
     fin.hidden = true;
   }
 
-  function afficher(s, date) {
+  function afficher(s, date, capture = meta) {
     s.rake = contexte === 'cash' ? Math.min(20,Math.max(0,Number(rake.value)))/100 : 0;
     const tapisBB = ['tournoi','twister'].includes(contexte) && +tapis.value > 0 ? +tapis.value : null;
-    const ranges = memoire.ranges(s, range.value);
+    const ranges = s.nombreIncertain ? [] : memoire.ranges(s, range.value);
     const d = conseillerEcran(s, range.value, ranges.map(([, r]) => r));
     if (tapisBB && !s.tableau.length && tapisBB <= 15)
       d.raisons.unshift('Tapis court · '+tapisBB+' BB. Compare aussi le tapis et le fold dans « Tapis ou pas » avant de décider.');
-    if (date) bilan.noter({type:'conseil',format:contexte,rake:s.rake,tapisBB,
+    if (date) bilan.noter({type:'conseil',source:mode.value,mesures:capture,branches:d.suite,twister:s.contexteTwister,
+      methode:d.methode,distribution:d.repartition,victoire:d.victoire,partage:d.egalite,reference:d.action,format:contexte,rake:s.rake,tapisBB,
       main:s.main.map(nomCarte),tableau:s.tableau.map(nomCarte),rue:s.rue,unite:s.unite,
-      pot:s.pot,aSuivre:s.aSuivre,adversaires:s.adversaires,actions:s.actions,
-      ranges:ranges.length ? ranges.map(r=>r[1]) : [range.value],conseil:d.action,titre:d.titre,
+      pot:s.pot,aSuivre:s.aSuivre,adversaires:s.nombreIncertain?null:s.adversaires,actions:s.actions,
+      ranges:ranges.length ? ranges.map(r=>r[1]) : [range.value],conseil:d.consigne.action,titre:d.consigne.titre,justification:d.consigne.raison,
       equite:d.equite,seuil:d.equiteRequise,ev:d.ev,variantes:d.variantes,raisons:d.raisons,
       erreur:d.erreur,tirages:d.tirages,latenceMs:Date.now()-date.getTime()});
     const bouton = el('button', { class: 'bouton-secondaire' }, 'Corriger dans « Suivre ou pas »');
@@ -152,25 +198,8 @@ export function brancherEcran(copier) {
       arreter();
       copier(s, range.value);
     };
-    sortie.replaceChildren(
-      el('div', { class: 'verdict' },
-        el('p', { class: 'etiquette' }, s.rue + (date ? ' · Capture de ' + date.toLocaleTimeString() : ' · Exemple simulé')),
-        el('p', { class: 'mot' }, d.action === 'CHECKER' ? 'Parole' : d.titre),
-        el('p', { class: 'resume' }, cartesEnLigne(s.main), s.tableau.length ? ' sur ' : '', cartesEnLigne(s.tableau))),
-      chiffres([
-        ['Pot', s.pot + ' ' + s.unite], ['À suivre', s.aSuivre + ' ' + s.unite],
-        ['Adversaires', s.adversaires], ['Équité', pct(d.equite)],
-        ...(s.aSuivre ? [['Seuil', pct(d.equiteRequise)], ['EV du call', signe(d.ev)]]
-          : [['Victoire seule', pct(d.victoire)], ['Égalité', pct(d.egalite)]]),
-      ]),
-      el('p', { class: 'aide' }, ranges.length ? ranges.map(([nom, r]) => nom + ' · ' + r).join(' / ') : 'Range commune · ' + range.value),
-      el('ul', { class: 'raisons' }, d.raisons.map(t => el('li', {}, t))),
-      el('div', { class: 'groupe' },
-        el('p', { class: 'etiquette' }, 'Si les adversaires jouent autrement'),
-        ...d.variantes.map(v => el('p', { class: 'aide' },
-          (v.range === '12%' ? 'Serrés' : 'Larges') + ' (' + v.range + ') · ' + pct(v.equite) + ' · ' +
-          (v.action === 'CHECKER' ? 'Parole' : v.titre)))),
-      el('p', { class: 'aide' }, d.erreur ? d.tirages.toLocaleString('fr-FR') + ' simulations · Marge statistique ≈ ±' + pct(d.erreur) + ' hors erreurs de lecture et de range.' : 'Équité exacte pour les ranges choisies.'), bouton);
+    const libelle = ranges.length ? [...new Set(ranges.map(r=>r[1]))].join(' / ') : range.value;
+    sortie.replaceChildren(...tableauDecision(s,d,libelle,date,bouton,secondAvis));
   }
 
   function identifier(sieges, signal) {
@@ -180,6 +209,7 @@ export function brancherEcran(copier) {
       infoProfils.textContent = ok ? 'Sièges confirmés · '+noms.join(' · ') : 'Indique trois pseudos distincts séparés par des virgules.';
       return ok ? noms : null;
     }
+    if (mode.value !== 'ia') return null;
     const image = bandeaux(canvas, sieges);
     if (profil?.image !== image) {
       profil?.controle.abort();
@@ -202,28 +232,41 @@ export function brancherEcran(copier) {
   }
 
   async function rapide(date, signal) {
-    const images = video.getVideoPlaybackQuality().totalVideoFrames;
+    const q = video.getVideoPlaybackQuality();
+    const images = trame?.id ?? q.totalVideoFrames;
     // Deux passages sur la même image décodée ne sont pas une confirmation.
     // Ne pas prolonger non plus la validité du conseil si la vidéo se fige.
     if (images === derniereImage) return;
+    const instant = trame?.t ?? performance.now();
+    const flux = video.srcObject.getVideoTracks()[0].getSettings();
+    meta = {largeur:video.videoWidth,hauteur:video.videoHeight,fps:flux.frameRate,surface:flux.displaySurface,
+      image:images,ignorees:derniereImage == null ? 0 : Math.max(0,images-derniereImage-1),perdues:q.droppedVideoFrames,
+      horloge:trame?.source || 'lecture',instantMs:Math.round(instant-debutLecture)};
     derniereImage = images;
     if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
     }
     ctx.drawImage(video, 0, 0);
-    const hybride = mode.value === 'ia';
+    if (mode.value === 'vision') { generique(date,signal,meta); return; }
+    if (mode.value === 'twister') {
+      const s = await analyserTwister(canvas,ctx,signal,undefined,video);
+      if (signal.aborted) return;
+      if (Date.now()-date.getTime()>1500) throw Error('Image trop ancienne · Nouvelle lecture');
+      meta.lectureMs=Date.now()-date.getTime();
+      const c=s.contexteTwister;
+      qualite.textContent = [meta.largeur+' × '+meta.hauteur,meta.lectureMs+' ms',c.position,
+        c.bb ? 'Blindes '+c.pb+'/'+c.bb : '', c.stack ? 'Effectif '+c.stack : ''].filter(Boolean).join(' · ');
+      return confirmer(s,date,signal,null);
+    }
     const analyse = { controles: [] };
     const brut = lirePokerMaster(ctx.getImageData(0, 0, canvas.width, canvas.height), analyse);
-    if (!brut) {
-      if (tableDetectee) throw Error('Recherche des cartes en cours · Reprise automatique dès que la table est lisible');
-      if (!hybride) throw Error('Table introuvable · Affiche ta main et le tapis entier de Poker Master');
-      if (++imagesSansTable > 2) generique(date, signal);
-      return;
-    }
+    if (!brut) throw Error(tableDetectee ? 'Recherche des cartes · Reprise automatique' : 'Affiche toute la table Poker Master');
+    meta.lectureMs = Date.now()-date.getTime();
+    if (analyse.sieges) meta.sieges = analyse.sieges.map(({actif,action,engage,tour})=>({actif,action,engage,tour}));
+    qualite.textContent = meta.largeur+' × '+meta.hauteur+' · Lecture '+meta.lectureMs+' ms · '+meta.perdues+' images perdues';
     tableDetectee = true;
     configurer('libre');
-    imagesSansTable = 0;
     lectureIA?.abort();
     lectureIA = null;
     if (brut.etat === 'terminee') {
@@ -235,6 +278,7 @@ export function brancherEcran(copier) {
       bilan.noter({type:'fin',format:contexte,pot:brut.pot,main:brut.main,tableau:brut.tableau});
       numero++;
       chrono = chronometre();
+      anonymes.clear();
       mesures = {};
       derniereVue = null;
       $('ecran-rythme').textContent = '';
@@ -252,32 +296,41 @@ export function brancherEcran(copier) {
       return;
     }
     const rue = brut.main.join('') + '/' + brut.tableau.join('');
-    const {temps,tour,delai} = chrono(rue,analyse.sieges,date.getTime());
+    const {temps,tour,delai,bornes} = chrono(rue,analyse.sieges,instant);
     if (mesures.rue !== rue) mesures = {rue};
-    temps.forEach((ms,i)=>{mesures[i] = ms;});
+    temps.forEach((ms,i)=>{mesures[i] = {ms,bornes:bornes[i]};});
     const attente = brut.etat === 'attente';
     const s = attente ? brut : lireEcran(brut);
+    if (!attente) s.blindes = detecterBlindes(s,analyse.sieges);
     if (attente) {
       effacer();
       statut.textContent = 'Partage actif · Table détectée · En attente de ton tour';
     }
-    if (hybride) {
+    {
       const noms = identifier(analyse.sieges,signal);
-      $('ecran-rythme').textContent = tour < 0 ? '' :
+      const intervalle = bornes.find(Boolean);
+      if (intervalle) meta.tempsAdverseMs = intervalle;
+      if (intervalle) mesures.dernier = 'Dernier tour observé · '+(intervalle.min/1000).toFixed(2)+' à '+(intervalle.max/1000).toFixed(2)+' s';
+      $('ecran-rythme').textContent = tour < 0 ? mesures.dernier || '' :
         (noms?.[tour] || ['Gauche','Haut','Droite'][tour]) + ' réfléchit' +
-        (delai ? ' · '+(delai/1000).toFixed(1)+' s' : '');
+        (delai ? ' · au moins '+(Math.floor(delai/100)/10).toFixed(1)+' s' : '');
       brut.numero = numero;
-      brut.joueurs = noms ? analyse.sieges.map(({actif,action},i)=>({
-        pseudo:noms[i],actif,action:i===tour ? '?' : action,ms:mesures[i],delai:i===tour ? Math.floor(delai/1000)*1000 : 0
-      })) : [];
+      brut.origine=manuel.value.trim() ? 'Siège manuel' : noms ? 'Pseudo IA' : 'Siège anonyme';
+      brut.joueurs = analyse.sieges.map(({actif,action},i)=>({
+        pseudo:noms?.[i] ?? 'Siège '+(i+1),actif,action:i===tour ? '?' : action,...mesures[i],delai:i===tour ? Math.floor(delai/1000)*1000 : 0
+      }));
       const vue = JSON.stringify([rue,brut.joueurs,contexte]);
       if (vue !== derniereVue) {
-        memoire.actualiser(brut);
+        memoire.actualiser(brut,anonymes,!!noms);
         derniereVue = vue;
         affiche = null;
       }
     }
     if (attente) { candidat = null; return; }
+    return confirmer(s,date,signal,{analyse,brut});
+  }
+
+  async function confirmer(s,date,signal,master){
     const cle = JSON.stringify(s);
     if (cle !== candidat) {
       effacer();
@@ -286,11 +339,16 @@ export function brancherEcran(copier) {
       return;
     }
     if (affiche !== cle) {
-      if (hybride && window.pokerDesktop) await verifierChiffres(analyse.controles, brut, segmenter);
+      if (master && window.pokerDesktop) await verifierChiffres(master.analyse.controles, master.brut, segmenter);
       if (signal.aborted) return;
+      if (!master) {
+        memoire.actualiser({etat:'decision',numero,main:s.main.map(nomCarte),tableau:s.tableau.map(nomCarte),
+          pot:s.pot,joueurs:s.siegesLus,origine:'OCR Windows'});
+        infoProfils.textContent=s.siegesLus.length?'Actions lues · '+s.siegesLus.map(j=>j.pseudo).join(' · '):'Aucun pseudo associé avec certitude à une action.';
+      }
       afficher(s, date);
       affiche = cle;
-      statut.textContent = (hybride && window.pokerDesktop ? 'Hybride · Python' : 'Poker Master') +
+      statut.textContent = (!master ? 'Twister · OCR Windows' : window.pokerDesktop ? 'Local · Python' : 'Poker Master') +
         ' · Deux lectures concordantes · ' + (Date.now()-date.getTime()) + ' ms pour la dernière lecture et le calcul';
     }
     clearTimeout(expiration);
@@ -302,7 +360,7 @@ export function brancherEcran(copier) {
   }
 
   // La recherche de table continue même pendant une requête Ollama lente.
-  async function generique(date, signal) {
+  async function generique(date, signal, capture) {
     if (lectureIA || Date.now() < prochaineIA) return;
     const controle = new AbortController();
     lectureIA = controle;
@@ -322,7 +380,7 @@ export function brancherEcran(copier) {
       const restant = 15000 - (Date.now() - date.getTime());
       if (restant <= 0) throw new Error('Image trop ancienne · Partage uniquement la fenêtre du jeu.');
       memoire.actualiser(observation);
-      afficher(s, date);
+      afficher(s, date, capture);
       expiration = setTimeout(effacer, restant);
       statut.textContent = 'Partage actif · Vérifie les cartes et montants avant toute décision.';
     } catch (e) {
@@ -358,10 +416,11 @@ export function brancherEcran(copier) {
   const demo = $('ecran-demo');
   demo.onclick = () => {
     const s = lireEcran({
-      etat: 'decision', main: ['Ah', 'Kh'], tableau: ['Qh', '7h', '2c'],
-      pot: 12, aSuivre: 6, adversaires: 1, unite: 'BB', actions: ['call', 'fold', 'raise'],
+      etat: 'decision', main: ['Tc', 'Qh'], tableau: [],
+      pot: 90, aSuivre: 50, adversaires: 2, unite: 'jetons', actions: ['call', 'fold', 'raise'],
     });
     try {
+      s.blindes = {petite:10,grosse:20,relance:60,complement:40};
       afficher(s, null);
       const fermer = el('button', { class: 'bouton-secondaire' }, 'Fermer l’exemple');
       fermer.onclick = effacer;
@@ -392,7 +451,18 @@ export function brancherEcran(copier) {
       mesures = {};
       derniereVue = null;
       numero = Date.now();
-      imagesSansTable = prochaineIA = 0;
+      anonymes.clear();
+      prochaineIA = 0;
+      debutLecture = performance.now();
+      if (video.requestVideoFrameCallback) {
+        const horodater = (now,m) => {
+          if (signal.aborted) return;
+          trame = {id:m.presentedFrames,t:m.captureTime ?? m.presentationTime ?? now,
+            source:m.captureTime != null ? 'capture' : 'présentation'};
+          rappel = video.requestVideoFrameCallback(horodater);
+        };
+        rappel = video.requestVideoFrameCallback(horodater);
+      }
       await video.play();
       lire(signal);
     } catch (e) {

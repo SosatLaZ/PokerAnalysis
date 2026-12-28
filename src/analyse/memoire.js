@@ -36,6 +36,7 @@ export function observer(base, x, enregistrer) {
     p.rues.push(rue);
     p.historique ??= [];
     p.historique.push({ rue, action:j.action,
+      bornes:j.bornes,
       classe:j.action === 'fold' ? 0 : ['call','check'].includes(j.action) ? 1 : 2,
       ms:Number.isFinite(j.ms) && j.ms >= 350 && j.ms <= 90000 ? j.ms : null });
     if (p.historique.length > 300) p.historique.shift();

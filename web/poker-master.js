@@ -1,6 +1,6 @@
 // Détection locale sur les pixels d’origine. Les positions sont relatives aux
 // cartes et au tapis, indépendamment de la fenêtre et du reste du bureau.
-function objets({ data, width: w, height: h }) {
+export function objets({ data, width: w, height: h }) {
   const pas = 2,
     cols = Math.ceil(w / pas) + 2;
   const pixels = new Uint8Array(cols * (Math.ceil(h / pas) + 2));
@@ -212,8 +212,9 @@ function contraste(im, x, y, w, h, fond, seuil = 0.45) {
   });
   return extraire(im, x, y, w, h, (r, g, z) => ecart(r, g, z) > Math.max(28, seuil * max));
 }
-export function carteSurImage(im, c) {
-  const m = contraste(
+export function carteSurImage(im, c, coin = false) {
+  const m = coin ? contraste(im,c.x-c.w*.46,c.y-c.h*.46,c.w*.42,c.h*.55,
+    pixel(im,c.x-c.w*.43,c.y+c.h*.13)) : contraste(
     im,
     c.x - c.w * 0.39,
     c.y - c.h * 0.41,
@@ -391,6 +392,20 @@ function finDeMain(im, rects) {
   }
 }
 
+// Les petits montants placés sous les sièges sont les jetons engagés,
+// distincts du solde. Exiger un accord entre plusieurs seuils de contraste.
+function engagement(im, sx, sy, k, fond) {
+  const votes = new Map();
+  for (const seuil of [0.5,0.56,0.62,0.66,0.7,0.74,0.78]) {
+    try {
+      const m = contraste(im,sx-42*k,sy+74*k,84*k,21*k,fond,seuil);
+      const n = nombre(m);
+      if (n > 0) votes.set(n,(votes.get(n)||0)+1);
+    } catch { /* Aucun montant fiable à ce seuil. */ }
+  }
+  return [...votes].find(([,v])=>v>=4)?.[0] ?? null;
+}
+
 export function lirePokerMaster(im, analyse) {
   const rects = objets(im);
   const fin = finDeMain(im, rects);
@@ -489,6 +504,7 @@ export function lirePokerMaster(im, analyse) {
     if (dos.every((d) => d > 0.86) && distance(fond, pixel(im, sx + 62 * k, sy)) < 18) {
       adversaires++;
       siegeInfo.actif = true;
+      if (!cartes.length) siegeInfo.engage = engagement(im,sx,sy,k,fond);
       siegeInfo.action = '?';
       const libelle = contraste(im, sx - 56 * k, sy + 46 * k, 112 * k, 34 * k, fond);
       try {

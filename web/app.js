@@ -9,6 +9,7 @@ import { lireHistorique } from '../src/analyse/historique.js';
 import { analyserSession } from '../src/analyse/detection.js';
 import { pct, montant, signe, court } from '../src/moteur/format.js';
 import { brancherEntrainement } from './entrainement.js';
+import { brancherTwister } from './twister.js';
 import { brancherEcran } from './ecran.js';
 import { brancherSuivi } from './suivi.js';
 import { $, el, NOMS_COULEURS, estRouge, lettreRang, visuelCarte, chiffres } from './ui.js';
@@ -275,6 +276,7 @@ function brancherDecision() {
       });
       const d = deciderSuivre({
         equite: r.joueurs[0].equite,
+          marge: Math.max(0.02,1.96*r.joueurs[0].erreurType),
         pot,
         aSuivre,
         nbAdversaires: n,
@@ -662,7 +664,7 @@ function brancherSession() {
 /* Onglets                                                             */
 /* ------------------------------------------------------------------ */
 
-const VUES = ['entrainement', 'ecran', 'decision', 'tapis', 'session', 'suivi'];
+const VUES = ['entrainement','twister', 'ecran', 'decision', 'tapis', 'session', 'suivi'];
 function montrer(vue) {
   const choisie = VUES.includes(vue) ? vue : 'entrainement';
   if (choisie !== 'ecran') fermerEcran();
@@ -687,6 +689,7 @@ for (const a of document.querySelectorAll('nav.onglets a')) {
 window.addEventListener('hashchange', () => montrer(location.hash.slice(1)));
 
 const fermerEcran = brancherEcran(brancherDecision());
+brancherTwister();
 brancherTapis();
 const session = brancherSession();
 brancherSuivi();

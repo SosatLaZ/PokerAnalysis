@@ -25,15 +25,36 @@ les données locales, Ollama et les modèles.
 
 **Épingler** garde la fenêtre Windows au premier plan jusqu’au prochain clic ou à la fermeture.
 
-**Poker Master solo à quatre sièges.** Le mode expérimental hybride est sélectionné
-par défaut sous Windows. Il compare plusieurs seuils de contraste. Un interpréteur
-Python embarqué vérifie la séparation des chiffres du pot et du bouton Suivre.
-Installer.cmd le télécharge et vérifie son empreinte. Il n’ouvre aucun port et
-reçoit uniquement des masques binaires des chiffres. Ollama lit les pseudos
-en arrière-plan lorsque la table est reconnue. Si la disposition est inconnue,
-le mode expérimental peut transmettre toute la surface partagée à Ollama local.
+**Twister direct sous Windows.** Dans Écran, partage de préférence la fenêtre du jeu.
+Le lecteur repère une paire de cartes claires en bas et les cartes communes
+au-dessus. Windows lit les textes français ou anglais dans la zone de jeu.
+Il faut un pot, des jetons entiers et des boutons alignés. Les cartes superposées,
+les sommes en devise ou en BB, les pots annexes et les dispositions non reconnues
+peuvent empêcher le calcul. Deux lectures concordantes précèdent le conseil.
+Le contrôle de mouvement écarte les changements pendant l’OCR. Ce filtre peut
+aussi écarter des animations. Les tests Twister utilisent des images synthétiques.
 
-Le mode rapide reste disponible pour désactiver la lecture des pseudos et Ollama.
+La décision préflop spécialisée exige des blindes, une position, une profondeur
+effective et une séquence de mises reconnues. Sinon, comparaison simple entre
+payer et passer ou entre parole et mise. Si le nombre de joueurs est ambigu,
+le choix doit concorder contre un et deux adversaires. La lecture des délais
+par le liseré de siège est spécifique à Poker Master. Les temps de traitement
+de l’image ne mesurent pas la réflexion d’un joueur.
+
+**Twister en saisie rapide.** Choisis trois joueurs ou le duel, règle les blindes
+et le tapis effectif, puis clique les cartes. En duel, la petite blinde a le bouton.
+Le modèle préflop gère notamment l’ouverture, la défense, le limp et le tapis.
+Après le flop, indique le pot incluant la mise et le prix à payer. Vérifie les
+hypothèses de la première décision de rue. La stratégie utilise des heuristiques,
+sans garantie de gain, et ne modélise pas les pots annexes.
+
+**Poker Master solo à quatre sièges.** Choisis le mode local. Python embarqué
+vérifie la segmentation des chiffres. Seul le mode avec pseudos IA envoie
+les bandeaux à Ollama local. Vision IA pour une autre table transmet la surface
+partagée à Ollama. Le second avis est distinct et facultatif. Il choisit des
+points à examiner à partir de données structurées sans pseudo ni image.
+Les chiffres affichés viennent toujours du calcul local.
+
 Partage la fenêtre ou l’écran entier. Garde visibles le tapis, les trois sièges
 adverses, les cartes blanches (au moins 56 pixels de large) et les boutons.
 Deux images concordantes sont nécessaires. La forme du symbole distingue les quatre familles, même si les teintes changent. La lecture suppose une seule table, des jetons
@@ -49,9 +70,15 @@ saisie manuelle. Le calcul d’équité et l’entraînement fonctionnent sans m
 ### Lire le bilan après le partage
 
 Dans **Écran**, le bouton unique de fin de main de Poker Master retire le conseil.
-Le lecteur reste actif pour la distribution suivante. Le bilan conserve les
-30 dernières sessions sur cet appareil, avec 500 événements au maximum par
-session. **Exporter le rapport JSON** donne les cartes visibles, le pot, les
+Le lecteur reste actif pour la distribution suivante. Le journal IndexedDB conserve les événements
+sur cet appareil sans purge par ancienneté, sous réserve d’espace disponible.
+L’aperçu actif conserve 500 événements récents. L’export reprend la session entière.
+Les archives locales antérieures sont importées si elles existent. Les événements
+déjà supprimés et les anciens liens anonymes ne peuvent pas être reconstitués.
+Sous Mémoire, ouvre Historique et scores pour consulter les actions par pseudo
+et par rue. Oublier un profil retire le lien avec son nom dans le format courant.
+Supprimer un bilan efface les événements archivés de la session. Les agrégats
+d’entraînement restent gérés séparément par les commandes des profils. **Exporter le rapport JSON** donne les cartes visibles, le pot, les
 choix proposés, les scénarios, les délais et les observations adverses.
 Les pseudonymes sont remplacés par des identifiants propres à chaque session.
 Les dates et les cartes restent présentes. Aucun rapport n’est envoyé automatiquement.

@@ -44,7 +44,9 @@ $ico.Write([int]22)
 $ico.Write($png)
 $ico.Close()
 Write-Host '2/3  Compilation et test de Poker Analysis'
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:x64 "/win32icon:$stage\app.ico" "/out:$bin\PokerAnalysis.exe" "/r:$bin\Microsoft.Web.WebView2.Core.dll" "/r:$bin\Microsoft.Web.WebView2.WinForms.dll" "$PSScriptRoot\PokerAnalysis.cs"
+$framework = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
+$refs = @('Foundation','Graphics','Media','Storage','Globalization') | ForEach-Object { "/r:$env:WINDIR\System32\WinMetadata\Windows.$_.winmd" }
+& "$framework\csc.exe" /nologo /target:winexe /platform:x64 "/win32icon:$stage\app.ico" "/out:$bin\PokerAnalysis.exe" "/r:$bin\Microsoft.Web.WebView2.Core.dll" "/r:$bin\Microsoft.Web.WebView2.WinForms.dll" /r:System.Runtime.dll /r:System.Threading.Tasks.dll /r:System.Runtime.InteropServices.WindowsRuntime.dll /r:System.Collections.dll /r:System.Web.Extensions.dll "/r:$framework\System.Runtime.WindowsRuntime.dll" $refs "$PSScriptRoot\LectureWindows.cs" "$PSScriptRoot\PokerAnalysis.cs"
 if ($LASTEXITCODE -ne 0) { throw 'Compilation impossible.' }
 $test = Start-Process "$bin\PokerAnalysis.exe" -ArgumentList '--test' -WindowStyle Hidden -PassThru
 if (!$test.WaitForExit(60000) -or $test.ExitCode -ne 0) { throw 'Test de demarrage en echec.' }
