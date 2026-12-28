@@ -411,6 +411,10 @@ header.entete > div { width: 100%; }
         <p class="aide" id="ecran-mesures"></p>
         <p class="aide" id="fil-direct"></p>
       </div>
+      <label class="champ">Style de jeu
+        <select id="style-jeu"></select>
+      </label>
+      <p class="aide" id="style-info"></p>
       <div class="ligne">
         <label class="champ">Format · Hold’em NL
           <select id="format-jeu">
@@ -459,6 +463,28 @@ header.entete > div { width: 100%; }
         <button id="ecran-demo" type="button" hidden aria-hidden="true"></button>
       </div>
     </div>
+    <details class="panneau direct-profils" id="sessions-locales">
+      <summary>Mes sessions <span id="sessions-resume"></span></summary>
+      <div id="sessions-totaux" class="v-stats"></div>
+      <div class="ligne">
+        <label class="champ">Session
+          <select id="sessions-liste" aria-label="Session à consulter"></select>
+        </label>
+        <button class="bouton-secondaire" id="sessions-suite" hidden>Nouvelle session en direct</button>
+        <button class="bouton-secondaire" id="sessions-ajout">Ajouter une session passée</button>
+        <button class="bouton-secondaire" id="sessions-export">Exporter tout en JSON</button>
+      </div>
+      <p id="sessions-detail" class="aide"></p>
+      <form id="sessions-form">
+        <label class="champ">Entrées et recaves (€)<input type="text" required inputmode="decimal" id="sessions-entrees" placeholder="0,00"></label>
+        <label class="champ">Frais hors entrées (€)<input type="text" inputmode="decimal" id="sessions-frais" placeholder="0,00"></label>
+        <label class="champ">Total encaissé (€)<input type="text" required inputmode="decimal" id="sessions-gains" placeholder="0,00"></label>
+        <button class="bouton" type="submit">Enregistrer</button>
+      </form>
+      <p class="aide">Un partage crée une session. Saisis les totaux de toutes les parties du partage, y compris les recaves. N’ajoute que les frais facturés séparément. Les jetons et les jackpots annoncés ne comptent pas comme des gains.</p>
+      <p class="aide" id="sessions-message" role="status"></p>
+      <div id="sessions-historique"></div>
+    </details>
     <details class="panneau direct-profils">
       <summary>Profils utilisés en direct · <span id="nb-profils">0</span></summary>
       <div id="archive-joueur"></div>

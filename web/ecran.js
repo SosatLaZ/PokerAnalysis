@@ -3,6 +3,8 @@ import { lirePokerMaster, verifierChiffres } from './poker-master.js';
 import { bandeaux, lireNoms, segmenter } from './hybride.js';
 import { $, el, cartesEnLigne } from './ui.js';
 import { tableauDecision } from './lecture-v1.js';
+import { sessionsLocales } from './sessions.js';
+import { styles,styleDe } from '../src/analyse/styles.js';
 import { analyserTwister, avancerMain } from './twister-direct.js';
 import { pct, signe } from '../src/moteur/format.js';
 import { chronometre } from '../src/analyse/tendances.js';
@@ -67,6 +69,19 @@ export function brancherEcran() {
     }
   };
   const memoire = memoireLocale();
+  const sessions=sessionsLocales(), style=$('style-jeu');
+  for(const [id,s] of Object.entries(styles))style.append(el('option',{value:id},s.nom));
+  style.value='neutre';
+  try{
+    const choisi=localStorage.getItem('poker-style');
+    if(Object.hasOwn(styles,choisi))style.value=choisi;
+  }catch{}
+  function decrireStyle(){
+    const s=styleDe(style.value);
+    $('style-info').textContent='Marge pour suivre · '+pct(s.payer)+' au-dessus du seuil. Mise de valeur · '+
+      (s.miser? (s.miser>0?'+':'−')+pct(Math.abs(s.miser))+' par rapport au seuil standard.':'seuil standard.');
+  }
+  decrireStyle();
   const format = $('format-jeu'), rake = $('rake-jeu'), tapis = $('tapis-jeu'), manuel = $('sieges-manuels');
   let contexte, detecte = 'inconnu', chrono = chronometre(), numero = 0, mesures = {}, derniereVue;
   const formats = {inconnu:'Format inconnu',libre:'Table libre',cash:'Cash game',tournoi:'Tournoi',twister:'Twister / Spin'};
@@ -121,12 +136,13 @@ export function brancherEcran() {
     const actif = !!session;
     badge.classList.toggle('actif', actif);
     badge.textContent = actif ? 'En direct' : 'En pause';
-    const lu = cartes && [...cartes.main, ...cartes.tableau].map(lireCarte);
+    const lu = cartes?.main?.length===2 ? [...cartes.main, ...cartes.tableau].map(lireCarte) : null;
     const cle = JSON.stringify([texte,lu]);
     if (cle === apercu) return;
     apercu = cle;
     const finDeMain = /^Main terminée/.test(texte);
-    titre.replaceChildren(finDeMain ? 'Main terminée' : lu ? 'Cartes détectées' : actif ? 'Lecture de la table' : 'En attente du partage');
+    const titrePhase={abattage:'Abattage',distribution:'Une carte par siège',attente:'En attente de ton tour'}[cartes?.raison];
+    titre.replaceChildren(titrePhase || (finDeMain ? 'Main terminée' : lu ? 'Cartes détectées' : actif ? 'Lecture de la table' : 'En attente du partage'));
     if (lu) {
       titre.append(cartesEnLigne(lu.slice(0,2)));
       if (lu.length > 2) titre.append(cartesEnLigne(lu.slice(2)));
@@ -171,6 +187,7 @@ export function brancherEcran() {
   }
 
   function arreter(message = 'Partage arrêté.') {
+    sessions.arreter();
     memoire.actualiser(null);
     session?.abort();
     lectureIA?.abort();
@@ -200,6 +217,7 @@ export function brancherEcran() {
   }
 
   function afficher(s, date) {
+    s.style=style.value;
     s.rake = contexte === 'cash' ? Math.min(20,Math.max(0,Number(rake.value)))/100 : 0;
     const tapisBB = ['tournoi','twister'].includes(contexte) && +tapis.value > 0 ? +tapis.value : null;
     const ranges = s.nombreIncertain ? [] : memoire.ranges(s, range.value);
@@ -208,6 +226,9 @@ export function brancherEcran() {
       d.raisons.unshift('Tapis court · '+tapisBB+' BB. Le calcul en jetons ignore les paliers de gains.');
     const libelle = ranges.length ? [...new Set(ranges.map(r=>r[1]))].join(' / ') : range.value;
     sortie.replaceChildren(...tableauDecision(s,d,libelle,date,secondAvis));
+    if(date)sessions.noter({type:'conseil',main:s.main.map(nomCarte),tableau:s.tableau.map(nomCarte),rue:s.rue,
+      pot:s.pot,prix:s.aSuivre,unite:s.unite,style:styleDe(s.style).nom,conseil:d.consigne.titre,equite:d.equite,
+      seuil:d.equiteRequise,evCall:s.aSuivre?d.ev:null,range:libelle});
   }
 
   function identifier(sieges, signal) {
@@ -263,6 +284,7 @@ export function brancherEcran() {
         .catch(e=>{
           if (!signal.aborted) {
             if (/^Main terminée/.test(e.message)) {
+              sessions.finMain();
               if (suivi.main) numero++;
               if (!suivi.terminee) memoire.actualiser(null);
               suivi.terminee=true;
@@ -291,9 +313,51 @@ export function brancherEcran() {
         throw Error('Image trop ancienne · Nouvelle lecture');
       }
       meta.lectureMs=Date.now()-date.getTime();
+      const controles=[suivi.controles?'Python · '+suivi.controles+' symboles vérifiés':'',
+        suivi.couleurs?suivi.couleurs+' couleurs concordantes':''].filter(Boolean).join(' · ');
+      if(s.etat==='attente'){
+        effacer();
+        candidat=null;
+        const cle=JSON.stringify(s);
+        const concorde=suivi.pause===cle;
+        suivi.pause=cle;
+        const t={
+          distribution:'Distribution · Le suivi reprendra dès que tes deux cartes seront visibles.',
+          attente:'Les cartes restent suivies. Aucune action à confirmer pour le moment.',
+          abattage:'Cartes dévoilées · Aucune décision à prendre.',
+        }[s.raison];
+        if(concorde){
+          if(s.raison==='distribution'){
+            sessions.finMain();
+            if(suivi.main)numero++;
+            suivi.main=null;
+          }else{
+            if(s.raison==='attente' && suivi.terminee){
+              sessions.finMain();
+              suivi.terminee=false;
+            }
+            sessions.noter({type:s.raison,main:s.main,tableau:s.tableau});
+            if(s.raison==='abattage' && !suivi.terminee){
+              if(suivi.main)numero++;
+              suivi.main=null;
+              suivi.terminee=true;
+              memoire.actualiser(null);
+            }
+          }
+        }
+        afficherAttente(t,s);
+        delete statut.dataset.attente;
+        const ligne='Partage actif · '+({distribution:'Distribution',attente:'Tour adverse',abattage:'Abattage'})[s.raison];
+        if(statut.textContent!==ligne)statut.textContent=ligne;
+        qualite.textContent=controles;
+        infoProfils.textContent='';
+        fil.textContent=suivi.main && s.raison==='attente'?'Suivi de la main en cours':'';
+        return;
+      }
+      suivi.pause=null;
       const c=s.contexteTwister;
       qualite.textContent = [meta.largeur+' × '+meta.hauteur,meta.lectureMs+' ms',
-        suivi.controles?'Python · '+suivi.controles+' symboles vérifiés':'',suivi.reprise?'Montants relus par zone':'',c.position,
+        controles,suivi.reprise?'Montants relus par zone':'',c.position,
         c.bb ? 'Blindes '+c.pb+'/'+c.bb : '', c.stack ? 'Effectif '+c.stack : ''].filter(Boolean).join(' · ');
       if (suivi.absence && performance.now()-suivi.absence>3000 && s.tableau.length===0 && suivi.main) {
         suivi.main=null;
@@ -314,6 +378,7 @@ export function brancherEcran() {
     lectureIA?.abort();
     lectureIA = null;
     if (brut.etat === 'terminee') {
+      sessions.finMain();
       const cle = JSON.stringify(brut);
       if (affiche === cle) return;
       effacer();
@@ -465,7 +530,7 @@ export function brancherEcran() {
       lectureIA?.abort();
       effacer();
       if (suivi) suivi.pixels=null;
-      if (/Coup incohérent/.test(e.message)) afficherAttente(e.message);
+      if (/Coup incohérent|dépend du nombre de joueurs/.test(e.message)) afficherAttente(e.message);
       if (mode.value!=='twister' || video.readyState < 2 || video.srcObject?.getVideoTracks()[0]?.muted)
         afficherAttente(e.message);
       chrono = chronometre();
@@ -534,6 +599,8 @@ export function brancherEcran() {
         rappel = video.requestVideoFrameCallback(horodater);
       }
       await video.play();
+      if(signal.aborted)return;
+      sessions.commencer(mode.value==='twister'?'Twister / Spin':formats[contexte]);
       lire(signal);
     } catch (e) {
       if (!signal.aborted) arreter(e.name === 'NotAllowedError' ? 'Partage refusé ou annulé.' : e.message);
@@ -544,6 +611,11 @@ export function brancherEcran() {
   rake.oninput = tapis.oninput = effacer;
   manuel.oninput = () => { profil?.controle.abort(); profil = null; derniereVue = null; effacer(); };
   range.oninput = effacer;
+  style.onchange=()=>{
+    try{localStorage.setItem('poker-style',style.value);}catch{}
+    decrireStyle();
+    effacer();
+  };
   $('adapter').onchange = effacer;
   window.addEventListener('pagehide', () => arreter());
   return () => { if (session) arreter(); };

@@ -4,6 +4,8 @@ const fichiers = [
   './', './app.webmanifest', './web/icon-192.png', './web/icon-512.png',
   './web/app.js',
   './web/ecran.js',
+  './web/sessions.js',
+  './src/analyse/styles.js',
   './src/analyse/twister.js',
   './web/twister-direct.js',
   './web/eventail.js',

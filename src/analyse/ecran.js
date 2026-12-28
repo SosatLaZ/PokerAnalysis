@@ -6,6 +6,7 @@ import { lireCarte, rangDe, verifierSansDoublon } from '../moteur/cartes.js';
 import { lireRange } from '../moteur/ranges.js';
 import { calculerEquite } from '../moteur/equite.js';
 import { deciderSuivre } from '../strategie/decision.js';
+import { styleDe, seuilValeur } from './styles.js';
 
 const rues = { 0: 'Préflop', 3: 'Flop', 4: 'Tournant', 5: 'Rivière' };
 const cartes = { type: 'array', items: { type: 'string', pattern: '^[2-9TJQKA][cdhs]$' }, maxItems: 5 };
@@ -75,6 +76,7 @@ function scenario(s, ranges, iterations, tempsMaxMs) {
     iterations, limiteExacte: Math.min(80000, iterations*2), tempsMaxMs, graine: 781,
   });
   const d = deciderSuivre({
+    seuilMise: seuilValeur(s.adversaires,s.style),
     marge:Math.max(0.02,1.96*r.joueurs[0].erreurType),
     equite: r.joueurs[0].equite, pot: s.pot, aSuivre: s.aSuivre,
     nbAdversaires: s.adversaires, cartesARetourner: 5 - s.tableau.length, rake:s.rake || 0,
@@ -100,13 +102,18 @@ export function detecterBlindes(s, sieges) {
 // reste positif dans les deux branches sans surrelance.
 export function consigneAction(s,d,suite) {
   if (!s.aSuivre) {
+    if(s.tapisSelectionne)
+      return {action:'CHECKER',titre:'Parole',raison:'Le bouton de mise engage tout le tapis. La mise de valeur standard ne valide pas ce montant.',fragile:true};
     if (d.action === 'MISER' && s.actions.includes('bet'))
       return {action:'MISER',titre:s.miseProposee ? 'Miser '+s.miseProposee : 'Miser',raison:'Mise de valeur suggérée contre les mains moins fortes.'};
     return {action:'CHECKER',titre:'Parole',raison:'Tu peux rester dans le coup gratuitement.'};
   }
   const prudence = suite && (suite.ev>0) !== (d.ev>0);
-  const suivre = d.ev > 0 && (!suite || suite.ev > 0);
-  const raison = prudence ? 'Choix prudent. Le call perd de la valeur si la grosse blinde '+(suite.ev<=0?'suit.':'passe.') :
+  const marge = s.style ? styleDe(s.style).payer : 0;
+  const positif = d.ev > 0 && (!suite || suite.ev > 0);
+  const suivre = positif && (!marge || (d.equite-d.equiteRequise>=marge && (!suite || suite.equite-suite.seuil>=marge)));
+  const raison = positif && !suivre ? 'Le gain estimé est positif mais la marge d’équité est inférieure aux '+pct(marge)+' demandés par ce style.' :
+    prudence ? 'Choix prudent. Le call perd de la valeur si la grosse blinde '+(suite.ev<=0?'suit.':'passe.') :
     suivre ? 'Le call gagne en moyenne '+signe(d.ev)+' '+s.unite+' dans le scénario de référence.' :
     'Payer '+s.aSuivre+' demande '+pct(d.equiteRequise)+' d’équité. Estimation '+pct(d.equite)+'.';
   return {action:suivre?'SUIVRE':'SE_COUCHER',titre:suivre?'Suivre '+s.aSuivre:'Se coucher',raison,
@@ -164,10 +171,10 @@ export function conseillerEcran(s, range, ranges = []) {
     if (autre.action!==consigne.action || duel.action==='LIMITE' || d.action==='LIMITE')
       throw Error('Le choix dépend du nombre de joueurs · Conseil suspendu');
     consigne.fragile=true;
-    consigne.raison='Même choix face à un ou deux adversaires. Équité affichée contre deux.';
+    consigne.raison+=' Même choix face à un ou deux adversaires. Équité affichée contre deux.';
     d.raisons.unshift('Nombre inconnu. Équité en duel '+pct(duel.equite)+', à trois '+pct(d.equite)+'.');
   }
-  if (s.decisionTwister) {
+  if (s.decisionTwister && !s.tapisSelectionne) {
     const tw=s.decisionTwister;
     consigne.action=({relance:'RELANCER',tapis:'TAPIS',suit:'SUIVRE',couche:'SE_COUCHER',parole:'CHECKER',mise:'MISER'})[tw.action];
     consigne.titre=tw.titre;
@@ -175,6 +182,9 @@ export function conseillerEcran(s, range, ranges = []) {
     consigne.fragile=false;
     d.raisons=[...tw.raisons,'Comparaison du call seul contre les ranges sélectionnées.',...d.raisons];
   }
+  if(s.style) d.raisons.unshift(s.decisionTwister?'La ligne préflop spécialisée est prioritaire sur le style.':
+    'Style '+styleDe(s.style).nom+' · '+(s.aSuivre?'Marge souhaitée au-dessus du seuil de rentabilité '+pct(styleDe(s.style).payer):
+    'Seuil de mise de valeur '+pct(seuilValeur(s.adversaires,s.style)))+'.');
   return { ...d, consigne, variantes, suite, methode:r.methode, repartition:r.repartition, victoire: r.joueurs[0].victoire, egalite: r.joueurs[0].egalite,
     tirages: r.echantillons, erreur: 1.96*r.joueurs[0].erreurType };
 }

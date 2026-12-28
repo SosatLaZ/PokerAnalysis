@@ -1,9 +1,9 @@
 import { objets, carteSurImage } from './poker-master.js';
 import { lireEcran } from '../src/analyse/ecran.js';
 import { conseilTwister } from '../src/analyse/twister.js';
-import { repererEventails, lireEventail, lireFaceDouble } from './eventail.js';
+import { repererEventails, lireEventail, lireFaceDouble, profilCompact } from './eventail.js';
 import { apprendreDisposition, creerCalibrage, relireMontants, zonesDeReprise } from './calibrage.js';
-import { filtrerBoutons, luminosite, relireTitre, zoneJetons } from './indices.js';
+import { deuxSiegesActifs, filtrerBoutons, luminosite, relireTitre, zoneJetons } from './indices.js';
 
 let id = 0;
 export function reconnaitreTexte(ocr, signal) {
@@ -27,6 +27,47 @@ export function reconnaitreTexte(ocr, signal) {
   });
 }
 
+// À la distribution initiale il peut y avoir une seule carte exposée par
+// siège. Ce triangle ne représente ni les cartes privées ni le flop.
+export function distribution(lignes) {
+  const cartes = lignes.filter((l) => l.length === 1).flat();
+  for (const a of cartes) {
+    const b = cartes.find(
+      (c) =>
+        c.x - a.x > 6.6 * a.h &&
+        c.x - a.x < 8.6 * a.h &&
+        Math.abs(c.y - a.y) < a.h * 0.15 &&
+        Math.abs(c.h - a.h) < a.h * 0.12,
+    );
+    if (!b) continue;
+    const bas = cartes.find(
+      (c) =>
+        Math.abs(c.x - (a.x + b.x) / 2) < a.h * 0.35 &&
+        c.y - a.y > 2.55 * a.h &&
+        c.y - a.y < 3.45 * a.h &&
+        Math.abs(c.h - a.h) < 0.18 * a.h,
+    );
+    if (bas) return bas;
+  }
+}
+
+// À l'abattage le badge recouvre les grands signes. Les deux cartes droites
+// se touchent. Reconnaître séparément les coins du grand rectangle inférieur.
+function pairesJointes(im, rects, verifier) {
+  const candidats = [];
+  for (const rect of rects) {
+    const { w, h, x, y } = rect;
+    if (rect.type !== 1 || h < 60 || w / h < 1.17 || w / h > 1.31) continue;
+    const preuves = verifier ? [] : undefined;
+    const main = [-1, 1].map((sens, i) => {
+      const preuve = preuves && (preuves[i] = { rangs: [], masques: [] });
+      return lireFaceDouble(im, { x: x + (sens * (w - h * 0.69)) / 2, y, w: h * 0.69, h }, preuve, true);
+    });
+    if (main.every(Boolean)) candidats.push({ x, y, h, main, preuves });
+  }
+  return candidats;
+}
+
 // Recherche géométrique sans coordonnées absolues, face claire et symboles
 // au centre ou dans le coin. Un seul couple de cartes privées est accepté.
 export function localiserTwister(im, verifier = false) {
@@ -44,16 +85,23 @@ export function localiserTwister(im, verifier = false) {
     else lignes.push([c]);
   }
   const paires = lignes.filter((l) => l.length === 2 && l[0].w >= 46);
-  const n = paires.length + eventails.length;
+  const jointes = pairesJointes(im, rects, verifier);
+  const n = paires.length + eventails.length + jointes.length;
+  if (!n) {
+    const carte = distribution(lignes);
+    if (carte) return cadrer(im, { ...carte, main: [], tableau: [], phase: 'distribution' });
+  }
   if (n !== 1)
     throw Error(
       n ? 'Plusieurs mains visibles · Partage une seule table' : 'Recherche des deux cartes · Agrandis la table',
     );
   const main = paires[0],
     eventail = eventails[0];
-  const h = eventail ? eventail.w * 0.72 : main[0].h;
-  const x = eventail ? eventail.x : (main[0].x + main[1].x) / 2;
-  const y = eventail ? eventail.y : main[0].y;
+  const joint = jointes[0];
+  if (joint && preuves) preuves.push(...joint.preuves);
+  const h = joint?.h ?? (eventail ? eventail.w * 0.72 : main[0].h);
+  const x = joint?.x ?? (eventail ? eventail.x : (main[0].x + main[1].x) / 2);
+  const y = joint?.y ?? (eventail ? eventail.y : main[0].y);
   const haut = lignes.filter(
     (l) => l !== main && l[0].y < y - 0.65 * h && l[0].y > y - 4.2 * h && l.some((c) => Math.abs(c.x - x) < 2.7 * h),
   );
@@ -89,7 +137,8 @@ export function localiserTwister(im, verifier = false) {
     }
   };
   return cadrer(im, {
-    main: eventail ? lireEventail(im, eventail, preuves) : main.map(lire),
+    main: joint?.main ?? (eventail ? lireEventail(im, eventail, preuves) : main.map(lire)),
+    phase: joint ? 'abattage' : eventail && profilCompact(im, eventail) ? 'attente' : undefined,
     tableau: (haut[0] || []).map(lire),
     preuves,
     bordTableau: haut.length ? (haut[0][0].y - haut[0][0].h / 2 - y) / h : null,
@@ -145,6 +194,8 @@ export function suivreTable(canvas, ctx, suivi) {
 export async function verifierSymboles(zone, suivi) {
   if (!zone.preuves?.length) return;
   const indices = zone.preuves.map((p) => p?.indice);
+  const exiger = zone.preuves.map((p) => p?.confirmer);
+  const teintes = zone.preuves.map((p) => p?.couleur);
   const masques = Array.from(zone.preuves, (p) => p?.masques || []);
   delete zone.preuves;
   const cle = JSON.stringify(masques);
@@ -155,6 +206,15 @@ export async function verifierSymboles(zone, suivi) {
     suivi.contours = { cle, symboles };
   }
   const cartes = [...zone.main, ...zone.tableau];
+  // Exiger une famille distinctive corroborée avant de résoudre une forme
+  // manquante par couleur. Un thème bicolore ou inversé conserve ses formes.
+  const accords = teintes.map(
+    (t, i) => t && t === (cartes[i][1] === '?' ? suivi.contours.symboles[i] : cartes[i][1]),
+  );
+  const quatre =
+    teintes.some((t, i) => accords[i] && (t === 'c' || t === 'd')) &&
+    !teintes.some((t, i) => t && !accords[i] && (cartes[i][1] !== '?' || suivi.contours.symboles[i]));
+  suivi.couleurs = 0;
   let controles = 0;
   for (const [i, s] of suivi.contours.symboles.entries()) {
     const c = cartes[i];
@@ -164,7 +224,13 @@ export async function verifierSymboles(zone, suivi) {
         throw Error('Symbole contradictoire · Nouvelle lecture');
       cartes[i] = c[0] + s;
       controles++;
-    } else if (c[1] === '?') throw Error('Symbole incomplet · Nouvelle lecture');
+    } else if (c[1] === '?') {
+      const t = teintes[i];
+      if (exiger[i] || !quatre || !t || (indices[i] && indices[i] !== t))
+        throw Error('Symbole incomplet · Nouvelle lecture');
+      cartes[i] = c[0] + t;
+    }
+    if (teintes[i] === cartes[i][1]) suivi.couleurs++;
   }
   if (new Set(cartes).size !== cartes.length) throw Error('Carte en double · Nouvelle lecture');
   zone.main = cartes.slice(0, 2);
@@ -286,6 +352,8 @@ function montantAligne(lignes, nom, motif, echelle, reperes) {
         Math.abs(milieuX(n) - milieuX(m)) < Math.max(m.w * 0.55, m.h * 1.2),
     );
   if (reperes) reperes[nom] = { mot: m, candidats };
+  if (candidats.length === 1 && /^(bet|miser|mise)$/i.test(m.t) && /^(all[- ]?in|tapis)$/i.test(candidats[0].t))
+    return { libelle: m, prix: candidats[0], tapis: true };
   if (candidats.length !== 1 || !/^[1-9]\d{0,5}$/.test(candidats[0].t)) return undefined;
   const prix = candidats[0];
   return { valeur: Number(prix.t), libelle: m, prix };
@@ -424,6 +492,7 @@ export function lireTwister(zone, mots, reperes) {
   if (/main suivante|next hand|showdown|remporte|gagne avec|wins with/.test(texte))
     throw Error('Main terminée · En attente de la prochaine distribution');
   if (zone.finPossible) throw Error('Tableau partiellement masqué · En attente de la prochaine image');
+  if (/check\s*\/\s*fold/.test(actions)) throw Error('Présélection · En attente de ton tour');
   if (/pot annexe|side pot|sit out|attente de/.test(texte))
     throw Error('Fin de main ou situation non prise en charge');
   if (
@@ -493,6 +562,10 @@ export function lireTwister(zone, mots, reperes) {
       actif = 3;
     }
   }
+  if (zone.deuxSieges && /\b(twister|spin|expresso)\b/.test(texte)) {
+    if (actif && actif !== 3) throw Error('Sièges et nombre de joueurs incompatibles');
+    actif = 3;
+  }
   if ((nb && actif !== nb) || (total && actif > total)) throw Error('Nombre de joueurs incompatible avec les mises');
   if (!actif && total === 2) actif = 2;
   if (!actif && !/\b(twister|spin|expresso)\b/.test(texte) && total !== 3)
@@ -508,6 +581,7 @@ export function lireTwister(zone, mots, reperes) {
     actions: check ? ['check', 'bet'] : ['fold', 'call'],
   });
   s.nombreIncertain = !actif;
+  if (colonne?.tapis) s.tapisSelectionne = true;
   s.siegesLus = lireSieges(zone, mots);
   if (!s.tableau.length && pot > 0 && pos === 'SB' && ligne === 'raiseBTN')
     s.blindes = { petite: pb, grosse: bb, relance: prix + pb, complement: prix + pb - bb };
@@ -539,10 +613,15 @@ export function lireTwister(zone, mots, reperes) {
 
 export async function analyserTwister(canvas, ctx, signal, ocr = reconnaitreTexte, video, detecte, suivi) {
   const zone = suivreTable(canvas, ctx, suivi);
-  if (suivi) suivi.controles = 0;
+  if (suivi) suivi.controles = suivi.couleurs = 0;
+  if (zone.phase || zone.finPossible) suivi?.changement?.();
   await verifierSymboles(zone, suivi);
   if (signal?.aborted) throw signal.reason;
   if (!zone.finPossible) detecte?.(zone);
+  if (zone.phase) {
+    if (suivi) suivi.pixels = null;
+    return { etat: 'attente', raison: zone.phase, main: zone.main, tableau: zone.tableau };
+  }
   const image = document.createElement('canvas');
   const k = Math.min(1.7, 1750 / zone.w, 1350 / zone.hauteur);
   image.width = Math.round(zone.w * k);
@@ -576,6 +655,7 @@ export async function analyserTwister(canvas, ctx, signal, ocr = reconnaitreText
   const temps = horloges(brut, largeur, hauteur);
   if (signal?.aborted) throw signal.reason;
   const cadre = { ...zone, centre: (zone.x - zone.gauche) * k, heroY: (zone.y - zone.top) * k, echelle: zone.h * k };
+  cadre.deuxSieges = deuxSiegesActifs(dessin, cadre);
   const mots = filtrerBoutons((m) => luminosite(dessin, m), brut, cadre);
   const reperes = {};
   const calibrage = suivi && (suivi.calibrage ??= creerCalibrage());

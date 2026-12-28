@@ -31,7 +31,7 @@ $python = Join-Path $stage 'python.zip'
 Invoke-WebRequest -UseBasicParsing 'https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip' -OutFile $python
 if ((Get-FileHash $python).Hash -ne '9E35319BFFEDAB8B36AD44D8F377CB4F1733BCEC257A0B6D04D94F01486DDB38') { throw 'Archive Python invalide.' }
 Expand-Archive $python -DestinationPath "$bin\python"
-Copy-Item "$PSScriptRoot\lecture.py" "$bin\python"
+Copy-Item "$PSScriptRoot\lecture.py","$PSScriptRoot\profils.json" "$bin\python"
 Copy-Item "$lib\Microsoft.Web.WebView2.Core.dll","$lib\Microsoft.Web.WebView2.WinForms.dll","$stage\sdk\runtimes\win-x64\native\WebView2Loader.dll" $bin
 foreach ($item in 'src','web','exemples','app.webmanifest','index.html') {
     Copy-Item -LiteralPath (Join-Path $root $item) -Destination "$bin\app" -Recurse

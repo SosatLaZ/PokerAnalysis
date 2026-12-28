@@ -74,6 +74,16 @@ export function journal(cle) {
       const db=await base;
       return lire(db.transaction('sessions').objectStore('sessions').getAll());
     },
+    async enregistrer(entete,evenement) {
+      const db=await base, tx=db.transaction(['sessions','events'],'readwrite');
+      const sessions=tx.objectStore('sessions');
+      const req=sessions.get(entete.debut);
+      req.onsuccess=()=>{
+        sessions.put({...req.result,...entete});
+        if(evenement) tx.objectStore('events').add({session:entete.debut,format:entete.format,e:evenement});
+      };
+      await finir(tx);
+    },
     async ajouter(debut,e,nom){
       const db=await base, tx=db.transaction(['sessions','events'],'readwrite');
       tx.objectStore('sessions').put({debut,anciensRetires:0});

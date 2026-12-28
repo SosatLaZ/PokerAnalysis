@@ -58,6 +58,7 @@ export function deciderSuivre({
   gainsImplicites = 0,
   cartesARetourner = 0,
   marge = 0.02,
+  seuilMise,
 }) {
   if (!(equite >= 0 && equite <= 1)) throw new Error(`L'équité doit être entre 0 et 1 (reçu : ${equite}).`);
   verifierMontant('Le pot', pot);
@@ -69,7 +70,7 @@ export function deciderSuivre({
   const partEquitable = 1 / (nbAdversaires + 1);
 
   if (aSuivre === 0) {
-    const seuil = Math.min(0.6, 1.25 * partEquitable);
+    const seuil = seuilMise ?? Math.min(0.6, 1.25 * partEquitable);
     const valeur = equite >= seuil;
     raisons.push('Personne n’a misé : rester dans le coup ne coûte rien.');
     raisons.push(

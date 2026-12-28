@@ -43,7 +43,15 @@ function isoler(a, w, h, x = Math.floor(w / 2), y = Math.floor(h / 2)) {
 }
 
 function accord(votes, preuve) {
-  if (new Set(votes).size > 1) return null;
+  if (new Set(votes).size > 1) {
+    // Une seule extraction parasitée sur quatre. Exiger aussi la teinte
+    // du rang et du coin, puis une confirmation indépendante en Python.
+    const majoritaire = votes.find((c) => votes.filter((v) => v === c).length === 3);
+    if (!majoritaire || preuve?.couleur !== majoritaire[1] || new Set(preuve.rangs).size !== 1) return null;
+    preuve.indice = majoritaire[1];
+    preuve.confirmer = true;
+    return majoritaire[0] + '?';
+  }
   if (votes.length >= 3) return votes[0];
   // Un rang sûr peut passer au second lecteur. Un éventuel vote faible
   // du premier lecteur doit être compatible avec le contrôle Python.
@@ -52,9 +60,40 @@ function accord(votes, preuve) {
   return preuve.rangs[0] + '?';
 }
 
+// Échantillonner séparément le rang et le petit symbole. Un fond de table,
+// un reflet ou le badge de pourcentage ne doit jamais déterminer la famille.
+export function teinte(r, g, b) {
+  if (g > 85 && g > r * 1.5 && g > b * 1.4) return 'c';
+  if (b > 130 && b > r * 1.7 && b > g * 1.45) return 'd';
+  if (r > 140 && r > g * 1.65 && r > b * 1.45) return 'h';
+  if (Math.max(r, g, b) < 112 && Math.max(r, g, b) - Math.min(r, g, b) < 55) return 's';
+  return '';
+}
+
+function couleur(im, x, y, w, h) {
+  const votes = { c: 0, d: 0, h: 0, s: 0 };
+  let total = 0;
+  for (let j = Math.round(y - h / 2); j < y + h / 2; j++)
+    for (let i = Math.round(x - w / 2); i < x + w / 2; i++) {
+      const p = (j * im.width + i) * 4;
+      const t = teinte(im.data[p], im.data[p + 1], im.data[p + 2]);
+      if (t) {
+        votes[t]++;
+        total++;
+      }
+    }
+  return Object.keys(votes).find((t) => votes[t] >= Math.max(12, w * h * 0.1, total * 0.88));
+}
+
+function couleurCoin(im, preuve, x, y, sx, sy, k) {
+  if (!preuve) return;
+  const rang = couleur(im, x, y, 40 * k, 40 * k);
+  if (rang && rang === couleur(im, sx, sy, 24 * k, 23 * k)) preuve.couleur = rang;
+}
+
 // Certaines faces portent deux symboles de même famille décalés en
 // diagonale. Leurs lignes se chevauchent mais leurs contours sont séparés.
-export function lireFaceDouble(im, c, preuve) {
+export function lireFaceDouble(im, c, preuve, petitSeul = false) {
   const w = 96,
     h = 140,
     intensite = new Uint8Array(w * h);
@@ -66,19 +105,33 @@ export function lireFaceDouble(im, c, preuve) {
       intensite[j * w + i] = Math.min(im.data[q], im.data[q + 1], im.data[q + 2]);
     }
   const votes = [];
+  couleurCoin(im, preuve, c.x - c.w * 0.23, c.y - c.h * 0.31, c.x - c.w * 0.23, c.y, c.h / 140);
   for (const seuil of [110, 135, 160, 185]) {
     const a = intensite.map((v) => (v < seuil ? 1 : 0));
-    const rang = forme({ a, w, h }, 3, 54, 3, 53);
+    const rang = forme({ a, w, h }, 3, 58, 3, 53);
     const coin = forme({ a: isoler(a, w, h, 26, 69), w, h });
-    const centre = forme({ a: isoler(a, w, h, 58, 101), w, h });
-    if (!rang || rang.h < 26 || !coin || coin.h < 14 || coin.h > 32 || !centre || centre.h < 34 || centre.h > 67)
+    const centre = !petitSeul && forme({ a: isoler(a, w, h, 58, 101), w, h });
+    if (
+      !rang ||
+      rang.h < 26 ||
+      !coin ||
+      coin.h < 14 ||
+      coin.h > 32 ||
+      (!petitSeul && (!centre || centre.h < 34 || centre.h > 67))
+    )
       continue;
     try {
-      const r = reconnaitre(rang, ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A']);
+      const r = reconnaitre(
+        rang,
+        ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'],
+        rang.ratio > 1.17 ? 0.34 : 0.26,
+      );
+      if (rang.ratio > 1.17 && r !== '10') continue;
       preuve?.rangs.push(r === '10' ? 'T' : r);
-      preuve?.masques.push(centre.pixels.join(''), coin.pixels.join(''));
-      const s = famille(centre);
-      if (famille(coin) !== s) continue;
+      if (centre) preuve?.masques.push(centre.pixels.join(''));
+      preuve?.masques.push(coin.pixels.join(''));
+      const s = famille(coin);
+      if (centre && famille(centre) !== s) continue;
       votes.push((r === '10' ? 'T' : r) + { '♦': 'd', '♥': 'h', '♣': 'c', '♠': 's' }[s]);
     } catch {
       /* Ne pas compter les contours incomplets. */
@@ -118,12 +171,31 @@ function famille(f) {
   return reconnaitre(f, ['♠', '♥', '♦', '♣']);
 }
 
-function lireCoin(image, repere, sens, seuil, preuve) {
-  // Position et orientation des deux coins dans le repère du contour.
+// La distance entre les rangs se contracte pendant le tour adverse. Mesurer
+// leurs limites dans le haut de chaque face avant de redresser le coin.
+export function profilCompact(image, repere) {
   const k = repere.w / 204,
-    angle = (sens * Math.PI) / 30;
-  const x = repere.x + (sens < 0 ? -70 : 22) * k;
-  const y = repere.y - repere.h / 2 + (sens < 0 ? 38 : 32) * k;
+    top = repere.y - repere.h / 2;
+  let l = Infinity,
+    r = -Infinity;
+  for (let j = Math.round(top + 8 * k); j <= top + 54 * k; j++)
+    for (let i = Math.round(repere.x - 9 * k); i <= repere.x + 50 * k; i++) {
+      const q = (j * image.width + i) * 4;
+      if (Math.min(image.data[q], image.data[q + 1], image.data[q + 2]) >= 130) continue;
+      l = Math.min(l, i);
+      r = Math.max(r, i);
+    }
+  return (l + r) / 2 - repere.x < 17.5 * k;
+}
+function ajusterCoin(repere, sens, compact) {
+  const k = repere.w / (compact ? 191 : 204),
+    top = repere.y - repere.h / 2;
+  const dx = compact ? (sens < 0 ? -64 : 13) : sens < 0 ? -70 : 22;
+  return { x: repere.x + dx * k, y: top + (sens < 0 ? 38 : 32) * k, k, angle: (sens * Math.PI) / 30 };
+}
+function lireCoin(image, repere, seuil, preuve) {
+  // Position et orientation des deux coins dans le repère du contour.
+  const { x, y, k, angle } = repere;
   function glyphe(w, h, haut) {
     const a = new Uint8Array(w * h);
     for (let j = 0; j < h; j++)
@@ -148,12 +220,16 @@ function lireCoin(image, repere, sens, seuil, preuve) {
 }
 
 export function lireEventail(im, repere, preuves) {
+  const compact = profilCompact(im, repere);
   const main = [-1, 1].map((sens, i) => {
     const preuve = preuves && (preuves[i] = { rangs: [], masques: [] });
+    const coin = ajusterCoin(repere, sens, compact);
+    const { x, y, k, angle } = coin;
+    couleurCoin(im, preuve, x, y, x - 46 * k * Math.sin(angle), y + 46 * k * Math.cos(angle), k);
     const resultats = [];
     for (const seuil of [110, 135, 160, 185]) {
       try {
-        resultats.push(lireCoin(im, repere, sens, seuil, preuve));
+        resultats.push(lireCoin(im, coin, seuil, preuve));
       } catch {
         /* Pas de vote si le glyphe est ambigu. */
       }

@@ -67,6 +67,48 @@ export function luminosite(ctx, m) {
   return 0;
 }
 
+// Indice positif uniquement. Deux dos roses séparés par un filet blanc à
+// chacun des sièges. Un siège illisible n'est jamais assimilé à un fold.
+export function deuxSiegesActifs(ctx, zone) {
+  if (!zone.incline) return false;
+  const h = zone.echelle;
+  for (const dx of [-3.2, 3.35]) {
+    const x = Math.round(zone.centre + (dx - 0.55) * h),
+      y = Math.round(zone.heroY - 2.16 * h);
+    const w = Math.round(1.1 * h),
+      hauteur = Math.round(0.14 * h);
+    if (x < 0 || y < 0 || x + w > ctx.canvas.width || y + hauteur > ctx.canvas.height) return false;
+    const { data } = ctx.getImageData(x, y, w, hauteur);
+    let bons = 0;
+    for (let j = 0; j < hauteur; j++) {
+      const blocs = [];
+      let trait = false;
+      for (let i = 0; i < w; i++) {
+        const q = 4 * (j * w + i),
+          r = data[q],
+          g = data[q + 1],
+          b = data[q + 2];
+        if (r > 185 && r - g > 85 && b - g > 15 && r - b > 48) {
+          const dernier = blocs.at(-1);
+          if (!dernier || i > dernier.fin + 1) blocs.push({ debut: i, fin: i });
+          else dernier.fin = i;
+        } else if (blocs.length === 1 && Math.min(r, g, b) > 170) trait = true;
+      }
+      if (
+        trait &&
+        blocs.length === 2 &&
+        blocs.every((b) => b.fin - b.debut > h * 0.095) &&
+        blocs[1].fin - blocs[0].debut > h * 0.38 &&
+        blocs[1].fin - blocs[0].debut < h * 0.56 &&
+        blocs[1].debut - blocs[0].fin < h * 0.06
+      )
+        bons++;
+    }
+    if (bons < hauteur * 0.6) return false;
+  }
+  return true;
+}
+
 // Quand le pot est figuré par une pile de jetons, rechercher une icône
 // compacte à côté d'un seul groupe de chiffres, juste au-dessus du tableau.
 // Les mises des sièges, le jackpot et le minuteur sont hors de cette bande.
@@ -104,8 +146,13 @@ export function zoneJetons(ctx, zone) {
   }
   if (groupes.length !== 2) return null;
   const [pile, prix] = groupes;
-  const pw = pile.fin - pile.debut + 1,
+  const largeurPile = pile.fin - pile.debut + 1,
     ph = pile.bas - pile.haut + 1;
+  // Deux piles voisines fusionnent quand l'espace entre elles est petit.
+  // Rechercher le premier disque et vérifier aussi le second.
+  const double =
+    largeurPile >= h * 0.28 && largeurPile <= h * 0.39 && largeurPile / ph >= 1.55 && largeurPile / ph < 2.5;
+  const pw = double ? Math.floor(largeurPile / 2) : largeurPile;
   const cw = prix.fin - prix.debut + 1,
     ch = prix.bas - prix.haut + 1;
   if (
@@ -115,7 +162,7 @@ export function zoneJetons(ctx, zone) {
     ph > h * 0.25 ||
     pw / ph < 0.6 ||
     pw / ph > 1.55 ||
-    pile.n < 0.22 * pw * ph ||
+    pile.n < 0.22 * largeurPile * ph ||
     cw < h * 0.05 ||
     cw > h * 0.58 ||
     ch < h * 0.085 ||
@@ -128,22 +175,31 @@ export function zoneJetons(ctx, zone) {
   // Le disque plein s'étale dans le tiers supérieur de la pile. Les
   // tranches du bas ne forment que de petites bandes discontinues.
   let disque = 0,
+    voisin = 0,
     bords = 0;
   for (let v = pile.haut; v <= pile.bas; v++) {
     let clairs = 0,
       suite = 0,
       largeur = 0;
-    for (let u = pile.debut; u <= pile.fin; u++) {
+    for (let u = pile.debut; u < pile.debut + pw; u++) {
       const i = 4 * (u + v * w);
       if (Math.min(data[i], data[i + 1], data[i + 2]) >= 175) {
         clairs++;
         largeur = Math.max(largeur, ++suite);
       } else suite = 0;
     }
+    if (double) {
+      let n = 0;
+      for (let u = pile.debut + pw; u <= pile.fin; u++) {
+        const i = 4 * (u + v * w);
+        if (Math.min(data[i], data[i + 1], data[i + 2]) >= 175) n++;
+      }
+      if (n > pw * 0.55) voisin++;
+    }
     const position = (v - pile.haut) / ph;
     if (position < 0.55 && largeur >= pw * 0.65) disque++;
     if (position > 0.6 && clairs >= pw * 0.15 && clairs <= pw * 0.49 && largeur < pw * 0.43) bords++;
   }
-  if (disque < ph * 0.18 || bords < ph * 0.12) return null;
+  if (disque < ph * 0.18 || bords < ph * 0.12 || (double && voisin < ph * 0.2)) return null;
   return { x: x + (prix.debut + prix.fin) / 2, y: y + (prix.haut + prix.bas) / 2, h: ch * 1.12 };
 }

@@ -36,6 +36,12 @@ le conseil au-dessus des autres fenêtres. **Arrêter le partage** libère le fl
 
 Le lecteur examine les deux cartes droites ou inclinées et superposées, ainsi que
 les cartes communes droites. Il distingue les familles par la forme des symboles.
+Il reconnaît aussi les coins rapprochés pendant le tour adverse, la distribution
+d'une seule carte par siège et les deux cartes jointes à l'abattage. Ces phases
+suspendent la recommandation. Les cartes peuvent rester visibles.
+La couleur du rang et celle du petit symbole sont contrôlées séparément.
+Sur un jeu à quatre couleurs corroboré, elles peuvent compléter un signe
+ambigu. Les jeux bicolores ou inversés restent tributaires des formes.
 Sur les cartes en éventail ou avec deux symboles, il isole le petit signe du coin
 et sépare le grand dessin. Le Python intégré compare les contours à plusieurs
 seuils de contraste sur cet appareil. Il peut compléter un signe manquant si le
@@ -55,6 +61,8 @@ Le calibrage local conserve les décalages entre les libellés et les nombres
 après deux lectures directes concordantes. Seule la géométrie est enregistrée.
 Les annonces de blindes à venir sont écartées. La lecture
 locale attend deux images concordantes avant la première recommandation.
+Deux paires de dos roses avec séparateur visible peuvent confirmer deux
+adversaires actifs sur le thème compatible. Un siège masqué reste inconnu.
 En cas de doute sur le prix, les cartes peuvent rester visibles sans conseil.
 Deux images identiques confirmées évitent de relancer inutilement la reconnaissance
 pendant 1,2 seconde. Le décompte reconnu dans l’en-tête est exclu de la
@@ -68,6 +76,33 @@ le dernier pot confirmé par rue. Une régression du tableau ou du pot interromp
 le conseil. En cas de coupure, la reprise reste automatique tant que le partage
 est actif. Le lecteur ne peut pas retrouver les actions qui se sont déroulées
 hors champ.
+
+## Style et résultats
+
+Le calcul local fonctionne sans requête à Ollama en mode Twister. Le bouton
+de second avis reste facultatif. Les cinq styles modifient la marge exigée
+pour suivre et le seuil utilisé pour envisager une mise de valeur. Les
+probabilités, le prix et l'espérance en jetons restent les mêmes. Ces
+réglages sont des heuristiques. Une ligne préflop spécialisée reste prioritaire.
+
+**Mes sessions** ouvre le journal local. Chaque partage crée une session.
+Utilise **Nouvelle session en direct** pour en distinguer deux sans couper
+le partage. Les observations et recommandations confirmées sont enregistrées
+dans IndexedDB. Une main hors champ peut manquer et deux distributions
+identiques sans transition visible peuvent être regroupées.
+
+Les montants des sessions se saisissent en euros. Le net correspond au total
+encaissé moins les entrées, les recaves et les frais séparés. Le rendement
+rapporte le net aux sommes engagées. Les résultats manquants sont exclus du
+calcul. Le journal affiche jusqu'aux 50 derniers événements de la session
+sélectionnée. L'export JSON contient toutes les sessions enregistrées et
+leurs événements. L'espace disponible dépend du stockage de l'appareil.
+
+Le fichier `windows/profils.json` contient les profils médians des symboles,
+sans capture. Pour les recalibrer, exécuter `python scripts/ajuster_symboles.py exemples.json windows/profils.json`
+avec une liste de couples `[famille, masque]`. La famille est une lettre de
+`cdhs` et le masque une chaîne de 480 chiffres binaires, 20 colonnes sur
+24 lignes. Utiliser des exemples étiquetés et vérifier sur des mains distinctes.
 
 Préflop, le modèle Twister spécialisé exige des blindes, une position, un tapis
 effectif et une séquence de mises reconnus. Sinon le moteur compare le prix

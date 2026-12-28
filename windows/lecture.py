@@ -1,6 +1,7 @@
 """Segmentation des montants et contrôle des symboles sur masques binaires."""
 import json
 import sys
+from pathlib import Path
 from statistics import median
 
 
@@ -57,6 +58,19 @@ PROFILS = {
     'd': [(2, 5, 8, 11, 14, 18, 18, 14, 11, 8, 5, 2),
           (4, 6, 8, 12, 17, 19, 19, 17, 13, 10, 6, 4)],
 }
+
+
+def charger_profils():
+    chemin = Path(__file__).with_name('profils.json')
+    if not chemin.is_file():
+        return
+    profils = json.loads(chemin.read_text(encoding='utf-8'))
+    for signe, variante in profils.items():
+        if signe in PROFILS and len(variante) == 12 and all(0 <= n <= 20 for n in variante):
+            PROFILS[signe].append(variante)
+
+
+charger_profils()
 
 
 def famille(mask):

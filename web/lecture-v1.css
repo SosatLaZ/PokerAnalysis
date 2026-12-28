@@ -100,6 +100,13 @@ body {padding-top:12px}
 #vue-ecran .apercu .carte-texte {display:flex;gap:6px;justify-content:center;margin:10px auto}
 #vue-ecran .apercu .carte-texte span {min-width:42px;padding:10px 4px}
 #direct-aide {overflow-wrap:anywhere}
+#vue-ecran #sessions-locales[open] {gap:12px}
+#sessions-resume {margin-left:10px;font:500 .8rem var(--police-chiffres);color:var(--discret)}
+#sessions-form {display:flex;align-items:end;gap:12px;flex-wrap:wrap}
+#sessions-form label {flex:1 1 155px;min-width:0}
+#sessions-totaux .v-stat {min-width:0;overflow-wrap:anywhere}
+#sessions-historique {max-height:230px;overflow:auto}
+#sessions-historique p {margin:0;padding:8px 0;border-top:1px solid var(--trait);font-size:.84rem}
 @media(max-width:500px){
   #direct-etat {font-size:.75rem;padding:5px 8px}
   .page:has(#vue-ecran) h1 {font-size:1.15rem}
