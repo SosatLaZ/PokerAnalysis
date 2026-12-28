@@ -1,10 +1,5 @@
 // Sert la page en local : node scripts/serveur.mjs [port]  →  http://localhost:8080
 //
-// index.html est écrit sans <!doctype>, <head> ni <body> (c'est le format des
-// pages publiées en Artifact, que l'hébergeur enveloppe) : ce serveur ajoute
-// la même enveloppe. Les modules ES ne se chargent pas depuis file://, d'où
-// ce serveur.
-
 import { createServer } from 'node:http';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
@@ -65,6 +60,8 @@ async function api(req, res) {
 }
 const port = Number(process.argv[2] ?? process.env.PORT ?? 8080);
 const TYPES = {
+  '.webmanifest': 'application/manifest+json',
+  '.png': 'image/png',
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
@@ -72,17 +69,6 @@ const TYPES = {
   '.txt': 'text/plain; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
 };
-
-const ENVELOPPE_DEBUT = `<!doctype html>
-<html lang="fr">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<style>[hidden]{display:none!important} body{margin:0} img{max-width:100%}</style>
-</head>
-<body>
-`;
-const ENVELOPPE_FIN = '\n</body>\n</html>\n';
 
 createServer(async (req, res) => {
   try {
@@ -99,7 +85,6 @@ createServer(async (req, res) => {
       return;
     }
     let contenu = await readFile(complet);
-    if (relatif === 'index.html') contenu = ENVELOPPE_DEBUT + contenu.toString('utf8') + ENVELOPPE_FIN;
     res.writeHead(200, { 'Content-Type': TYPES[extname(complet)] ?? 'application/octet-stream' });
     res.end(contenu);
   } catch (e) {

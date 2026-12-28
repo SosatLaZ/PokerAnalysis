@@ -1,3 +1,4 @@
+import './installation.js';
 // La page : trois outils branchés sur le même moteur que la ligne de commande.
 
 import { SYMBOLES, NOMS_RANGS, carte, rangDe, couleurDe, afficherCartes } from '../src/moteur/cartes.js';
@@ -8,6 +9,7 @@ import { lireHistorique } from '../src/analyse/historique.js';
 import { analyserSession } from '../src/analyse/detection.js';
 import { pct, montant, signe, court } from '../src/moteur/format.js';
 import { brancherEntrainement } from './entrainement.js';
+import { brancherEcran } from './ecran.js';
 import { brancherSuivi } from './suivi.js';
 import { $, el, NOMS_COULEURS, estRouge, lettreRang, visuelCarte, chiffres } from './ui.js';
 
@@ -304,6 +306,21 @@ function brancherDecision() {
   selecteur.remplir('main', [carte(12, 2), carte(11, 2)]); // A♥ K♥
   selecteur.remplir('tableau', [carte(10, 2), carte(5, 2), carte(0, 0)]); // Q♥ 7♥ 2♣
   calculer();
+  return (s, range) => {
+    selecteur.remplir('main', s.main);
+    selecteur.remplir('tableau', s.tableau);
+    $('decision-pot').value = s.pot;
+    $('decision-suivre').value = s.aSuivre;
+    $('decision-rake').value = 0;
+    $('decision-plafond').value = '';
+    $('decision-implicites').value = 0;
+    champRange.value = range;
+    champRange.dispatchEvent(new Event('input'));
+    adversaires.definir(s.adversaires);
+    etatVide(verdict, 'Calcul…', 'Vérifie les données de la capture.');
+    montrer('decision');
+    location.hash = 'decision';
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -645,9 +662,10 @@ function brancherSession() {
 /* Onglets                                                             */
 /* ------------------------------------------------------------------ */
 
-const VUES = ['entrainement', 'decision', 'tapis', 'session', 'suivi'];
+const VUES = ['entrainement', 'ecran', 'decision', 'tapis', 'session', 'suivi'];
 function montrer(vue) {
   const choisie = VUES.includes(vue) ? vue : 'entrainement';
+  if (choisie !== 'ecran') fermerEcran();
   for (const v of VUES) $(`vue-${v}`).hidden = v !== choisie;
   for (const a of document.querySelectorAll('nav.onglets a')) {
     if (a.dataset.vue === choisie) a.setAttribute('aria-current', 'page');
@@ -668,7 +686,7 @@ for (const a of document.querySelectorAll('nav.onglets a')) {
 
 window.addEventListener('hashchange', () => montrer(location.hash.slice(1)));
 
-brancherDecision();
+const fermerEcran = brancherEcran(brancherDecision());
 brancherTapis();
 const session = brancherSession();
 brancherSuivi();
