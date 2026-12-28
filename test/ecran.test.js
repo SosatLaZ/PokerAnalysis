@@ -1,7 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { lireEcran, conseillerEcran } from '../src/analyse/ecran.js';
-import { analyserImage } from '../web/ecran.js';
+import { analyserImage, installerModele } from '../web/ecran.js';
+import { readFileSync } from 'node:fs';
+
+test('installation ciblée si seule la variante standard est présente, puis aucune réinstallation', async t => {
+  const modele = 'qwen3-vl:2b-instruct';
+  const script = readFileSync(new URL('../windows/Installer.ps1', import.meta.url), 'utf8');
+  assert.ok(script.includes("$modele = '" + modele + "'"));
+  const models = [{ name: 'qwen3-vl:2b' }];
+  const appels = [];
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    const route = new URL(url).pathname;
+    appels.push(route);
+    if (route === '/api/tags') return Response.json({ models });
+    const body = JSON.parse(opts.body);
+    assert.equal(body.model, modele);
+    if (route === '/api/pull') {
+      assert.equal(body.stream, false);
+      models.push({ name: modele });
+      return Response.json({ status: 'success' });
+    }
+    return Response.json({ capabilities: ['vision'] });
+  });
+  await installerModele(() => {});
+  await installerModele(() => assert.fail('Téléchargement en double'));
+  assert.deepEqual(appels, ['/api/tags', '/api/pull', '/api/tags', '/api/show', '/api/tags', '/api/show']);
+});
+
+test('refuse de déclarer prêt un modèle sans vision', async t => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    models: [{ name: 'qwen3-vl:2b-instruct' }], capabilities: ['completion'],
+  }));
+  await assert.rejects(installerModele(() => {}), /Vision indisponible/);
+});
 
 const table = {
   etat: 'decision', main: ['Ah', 'Kh'], tableau: ['Qh', 'Jh', 'Th', '3s', '2s'],

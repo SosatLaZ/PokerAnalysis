@@ -16,6 +16,23 @@ async function requete(route, signal, body) {
   return r.json();
 }
 
+export async function verifierModele(signal) {
+  const { models } = await requete('tags', signal);
+  if (!models.some(m => m.name === model)) return false;
+  const fiche = await requete('show', signal, { model });
+  if (!fiche.capabilities?.includes('vision'))
+    throw new Error('Vision indisponible sur ce modèle. Mets Ollama à jour puis relance Installer.cmd.');
+  return true;
+}
+
+export async function installerModele(progression) {
+  if (await verifierModele(AbortSignal.timeout(10000))) return;
+  progression('Téléchargement de ' + model + ' · 1,9 Go. Garde cette fenêtre ouverte.');
+  const r = await requete('pull', AbortSignal.timeout(3600000), { model, stream: false });
+  if (r.status !== 'success' || !await verifierModele(AbortSignal.timeout(10000)))
+    throw new Error('Installation incomplète. Relance le téléchargement pour le reprendre.');
+}
+
 export async function analyserImage(image, signal, observer) {
   const r = await requete('chat', signal, {
     model, stream: false, format: formatEcran, options: { temperature: 0, num_ctx: 2048, num_predict: 384 },
@@ -29,6 +46,20 @@ export async function analyserImage(image, signal, observer) {
 }
 
 export function brancherEcran(copier) {
+  const installer = $('modele-installer');
+  const message = texte => { $('modele-etat').textContent = texte; };
+  installer.onclick = async () => {
+    installer.disabled = true;
+    message('Vérification du modèle…');
+    try {
+      await installerModele(message);
+      message(model + ' · Installé, prise en charge des images vérifiée.');
+    } catch (e) {
+      message(e.message);
+    } finally {
+      installer.disabled = false;
+    }
+  };
   const memoire = memoireLocale();
   const video = document.createElement('video');
   video.muted = true;
@@ -137,8 +168,10 @@ export function brancherEcran(copier) {
       video.srcObject = flux;
       flux.getVideoTracks()[0].onended = () => { if (!signal.aborted) arreter(); };
       statut.textContent = 'Partage actif · Vérification du modèle…';
-      const { models } = await requete('tags', AbortSignal.any([signal, AbortSignal.timeout(5000)]));
-      if (!models.some(m => m.name === model)) throw new Error('Modèle absent. Exécute ollama pull ' + model);
+      if (!await verifierModele(AbortSignal.any([signal, AbortSignal.timeout(10000)]))) {
+        installer.closest('details').open = true;
+        throw new Error('Modèle absent. Utilise le bouton d’installation dans « Modèle de vision local ».');
+      }
       if (signal.aborted) return;
       await video.play();
       lire(signal);
